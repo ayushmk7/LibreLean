@@ -435,7 +435,7 @@ Use several kinds of padding: unused facts, a rewrite and its reverse, a goal re
 
 # Appendix A: sample file
 
-Save as `samples/Sample.lean`. Lean 4.37.1 accepts it as is.
+Save as `proofs/samples/Sample.lean`. Lean 4.37.1 accepts it as is.
 
 ```lean
 theorem inj_comp {A B C : Type} {f : A → B} {g : B → C}
@@ -518,7 +518,7 @@ theorem len_app {A : Type} (xs ys : List A) :
 Save as `ProofExtract.lean` and run:
 
 ```bash
-lean --run ProofExtract.lean samples/Sample.lean
+lean --run ProofExtract.lean proofs/samples/Sample.lean
 ```
 
 It prints steps as JSON on standard output, and Lean's messages on standard error. `usesLemmas` and `usesFacts` come from the proof term.

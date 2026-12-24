@@ -1,6 +1,7 @@
 name = "Test"
 version = "0.1.0"
 defaultTargets = ["test"]
+srcDir = "test"
 
 [[lean_lib]]
 name = "Test"

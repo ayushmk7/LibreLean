@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { plan } from '../src/plan.ts'
@@ -10,6 +11,15 @@ const baseline = read('proofs/samples/Sample.baseline.json')
 const raw = () => JSON.parse(baseline)
 const parsed = () => parseSteps(raw(), source)
 const bytes = Buffer.from(source, 'utf8')
+
+test('CLI shows the four steps and exports the same plan as JSON', () => {
+  const cli = (args: string[]) => execFileSync(process.execPath, ['src/cli.ts', ...args], { encoding: 'utf8' })
+  const summary = cli([])
+  assert.match(summary, /inj_comp · 11 records → 4 steps/)
+  assert.match(summary, /intro x y h.*apply hf.*apply hg.*exact h.*No goals left/s)
+  const json = cli(['proofs/samples/Sample.baseline.json', 'proofs/samples/Sample.lean', 'inj_comp'])
+  assert.deepEqual(JSON.parse(json), plan(parsed(), 'inj_comp'))
+})
 
 test('parsing preserves every raw record and its UTF-8 source span', () => {
   const steps = parsed()

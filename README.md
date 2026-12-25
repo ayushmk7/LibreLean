@@ -3,16 +3,34 @@
 <p align="center">
   <a href="understand-lean.pdf"><strong>Read the guide</strong></a>
   &nbsp; · &nbsp;
-  <a href="#run-the-extractor">Quick start</a>
+  <a href="#try-the-sample">Quick start</a>
   &nbsp; · &nbsp;
   <a href="docs/lean-proof-reader.md">How it works</a>
 </p>
 
-**LibreLean** is an offline proof reader for Lean 4. It traces how each tactic changes the proof, which facts it uses, and what remains to prove.
+**LibreLean** traces how Lean 4 tactics change a proof. The first checkpoint is a command-line reader for the four steps of [`inj_comp`](proofs/samples/Sample.lean). English generation and the browser views are planned.
 
-## From Lean to plain English
+## Try the sample
 
-Suppose the goal is `x = y` and `hf` says that the function `f` is injective. What does this line accomplish?
+From the repository root with Node.js 24 or newer, run the following commands. The saved Lean output works offline without installing packages or Lean.
+
+```sh
+npm run sample
+npm test
+```
+
+Lean recorded 11 entries for this theorem. The reader keeps four tactics and their evidence, grouping the parts of `intro` and skipping parser wrappers.
+
+| Tactic | Fact used | Goal after the step |
+| --- | --- | --- |
+| `intro x y h` | Introduces `x`, `y` and `h` | `x = y` |
+| `apply hf` | `hf` | `f x = f y` |
+| `apply hg` | `hg` | `g (f x) = g (f y)` |
+| `exact h` | `h` | No goals left |
+
+## How to read a step
+
+Suppose the goal is `x = y` and `hf` says that the function `f` is injective. Here is a hand-written reading of the second step.
 
 ```lean
 apply hf
@@ -28,40 +46,34 @@ The explanation comes from three pieces of information that Lean records.
 
 ## Run the extractor
 
-The command-line extractor runs locally and saves proof states as JSON. The [browser interface](docs/lean-proof-reader.md#interface) is documented separately and isn’t bundled yet.
-
-Install [Lean and Lake](https://lean-lang.org/install/), then clone the repository. The project pins Lean 4.37.1.
+With [Lean and Lake](https://lean-lang.org/install/) installed, run the live checks. The project pins Lean 4.37.1.
 
 ```sh
-git clone https://github.com/ayushmk7/LibreLean.git
-cd LibreLean
+npm run test:lean
 ```
 
-Save the two Lean code blocks from the technical guide at these paths.
-
-| Source | Save as |
-| --- | --- |
-| [Sample theorems](docs/lean-proof-reader.md#appendix-a-sample-file) | `proofs/samples/Sample.lean` |
-| [Extractor](docs/lean-proof-reader.md#appendix-b-working-extractor) | `ProofExtract.lean` |
-
-Check the sample and extract its proof states.
+To inspect a fresh JSON plan, check the source, run the [extractor](ProofExtract.lean), then pass the result and the same source to the reader.
 
 ```sh
-lean proofs/samples/Sample.lean
-lean --run ProofExtract.lean proofs/samples/Sample.lean > steps.json
+lean -DwarningAsError=true proofs/samples/Sample.lean &&
+  lean --run ProofExtract.lean proofs/samples/Sample.lean > steps.json &&
+  node src/cli.ts steps.json proofs/samples/Sample.lean inj_comp
 ```
 
-In `steps.json`, find the record whose `src` is `apply hf`. Its `before`, `usesFacts` and `after` fields match the example above. Check the terminal for errors and warnings, since the extractor can produce JSON even when a proof fails.
+Each plan step keeps its `rawIndex` into `steps.json`. Inspect `before`, `usesFacts` and `after` to reproduce the table. Always check Lean's diagnostics. The extractor can emit JSON even when a proof fails.
 
 ### Use your own proof
 
-To inspect your own proof, put `ProofExtract.lean` in your Lake project and run the command from that project’s root. Only process files you trust, since Lean can execute code while loading them.
+To inspect your own proof, put `ProofExtract.lean` in your Lake project and run these commands from that project’s root. Only process files you trust, since Lean can execute code while loading them.
 
 ```sh
-lake env lean --run ProofExtract.lean MyProof.lean > steps.json
+lake env lean -DwarningAsError=true MyProof.lean &&
+  lake env lean --run ProofExtract.lean MyProof.lean > steps.json
 ```
 
-## Reading a proof
+You can inspect the raw records for any declaration with recorded tactics. The current planner only handles linear traces. It rejects branching, overlapping and discontinuous steps.
+
+## Planned reader views
 
 The [reader design](docs/lean-proof-reader.md#2-outputs) uses the same sequence of steps for three views.
 
@@ -75,4 +87,4 @@ The [reader design](docs/lean-proof-reader.md#2-outputs) uses the same sequence 
 
 Lean supplies the facts and fixed templates supply the wording. The design keeps errors, `sorry` gaps and axioms visible, and flags steps that lack a template. No language model or network connection is required to explain a proof.
 
-[Read the illustrated guide](understand-lean.pdf) for the complete four-step example, from the first assumption to the final goal.
+[Architecture](docs/architecture.md) · [JSON schema](docs/schema.md) · [Testing](docs/testing.md) · [Progress and limits](docs/progress.md) · [Illustrated guide](understand-lean.pdf)

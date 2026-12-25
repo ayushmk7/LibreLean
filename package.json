@@ -5,6 +5,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "sample": "node src/cli.ts",
-    "test": "node --test test/checkpoint.test.ts"
+    "test": "node --test test/checkpoint.test.ts",
+    "test:lean": "node --test test/extraction.test.ts"
   }
 }

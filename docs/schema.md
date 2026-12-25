@@ -46,6 +46,12 @@ An empty array is valid and means only that no records were found.
 
 `rawIndex` is the record's zero-based position in the entire raw array. Raw fields are copied unchanged. For example, `steps[1].rawIndex` is 8 for `inj_comp` in the saved sample. That record contains `apply hf`.
 
+## Browser data
+
+The generated reader embeds a JSON object with `lines` and `steps`. Each line has a one-based `number`, its `text` and a zero-based `stepIndex` or `null` for the declaration. Each step preserves the version 1 fields and adds `title`, `sentence`, `covered` and `evidence` (an array of hypotheses). Evidence comes from the new hypotheses for `intro` and the recorded local fact for `apply` and `exact`.
+
+The sample has one tactic per line in the first declaration. The current line mapper relies on this layout. `covered` means the template matched, without implying that Lean verified the English.
+
 ## Limitations
 
 - **No verdict.** Errors and warnings go to standard error. The extractor can exit with 0 even when the file has errors. Run Lean separately to check the proof.

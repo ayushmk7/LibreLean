@@ -8,11 +8,23 @@
   <a href="docs/lean-proof-reader.md">How it works</a>
 </p>
 
-**LibreLean** traces how Lean 4 tactics change a proof. The first checkpoint is a command-line reader for the four steps of [`inj_comp`](proofs/samples/Sample.lean). English generation and the browser views are planned.
+**LibreLean** traces how Lean 4 tactics change a proof. The offline reader walks through [`inj_comp`](proofs/samples/Sample.lean) in four steps, pairing each English explanation with its Lean source, supporting facts and goals.
+
+![LibreLean highlighting apply hf and the change from x = y to f x = f y](docs/reader.png)
 
 ## Try the sample
 
-From the repository root with Node.js 24 or newer, run the following commands. The saved Lean output works offline without installing packages or Lean.
+From the repository root with Node.js 24 or newer, build the interactive sample. The saved trace works offline without installing packages or Lean.
+
+```sh
+npm run reader
+```
+
+Open `dist/reader.html` in your browser. On macOS, run `open dist/reader.html`. You can move this one file anywhere and open it without a server.
+
+Select a step or click a Lean tactic on lines 5–8. Use **←** and **→** to move through the proof. **Full context** shows all hypotheses before and after the tactic. **Checked sample** describes the Lean run and the limits of the English templates.
+
+For a terminal summary and the offline tests, run the following commands.
 
 ```sh
 npm run sample
@@ -73,14 +85,14 @@ lake env lean -DwarningAsError=true MyProof.lean &&
 
 You can inspect the raw records for any declaration with recorded tactics. The current planner only handles linear traces. It rejects branching, overlapping and discontinuous steps.
 
-## Planned reader views
+## Reader roadmap
 
 The [reader design](docs/lean-proof-reader.md#2-outputs) uses the same sequence of steps for three views.
 
 | View | What you can follow |
 | :--- | :--- |
 | **Written proof** | Read the argument in paragraphs and trace each sentence back to its Lean source. |
-| **Stepper** | Move through tactics one at a time to see which facts appeared and which goals remain. |
+| **Stepper** | Available for `inj_comp` today. Support for additional proofs and branching is planned. |
 | **Slides** | Present the proof strategy, then walk through each case or induction branch. |
 
 **Outline** keeps the main argument visible. **Standard** includes each main step and folds supporting proofs. **Full** expands every step.

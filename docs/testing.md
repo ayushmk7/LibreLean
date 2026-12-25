@@ -1,4 +1,4 @@
-# Test the first checkpoint
+# Test LibreLean
 
 Run commands from the repository root. Node.js 24 or newer runs the TypeScript directly. There are no npm dependencies.
 
@@ -10,6 +10,19 @@ npm run sample
 ```
 
 The [checkpoint tests](../test/checkpoint.test.ts) read the saved JSON and source. They check the four-step proof, goal continuity, original facts and source spans, repeatability and rejection of bad inputs. They also check that Lean recorded both `hp` and `h4` for the last `exact` in `exists_prime_gt`, even though the source only names `hp`.
+
+## Interactive reader
+
+`npm test` also runs the [template tests](../test/explain.test.ts) and [reader tests](../test/reader.test.ts). These exercise invalid transitions, missing and shadowed facts, source mapping, and byte-identical HTML builds. The tests regenerate `dist/reader.html`.
+
+To check the interactions manually, run `npm run reader`, open `dist/reader.html` offline and try the following.
+
+1. Select **Apply the injectivity of f**. Line 6 and the hypothesis `hf` on line 2 should light up. The goal changes from `x = y` to `f x = f y`.
+2. Click `apply hg` in the source. The selected English sentence should change. Open **Full context** to see `hg` highlighted in both states.
+3. Press Escape, then →. The final step uses `h`, shows no remaining goals and disables **Next step**.
+4. Press Home and End to reach the first and last steps. Verify the controls and code also fit a narrow screen.
+
+If the reader reports a changed sample, run the live checks below. Review the changed proof, templates and trace before updating the source and baseline fingerprints in [reader.ts](../src/reader.ts).
 
 ## Fresh Lean output
 

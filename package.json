@@ -1,0 +1,10 @@
+{
+  "name": "librelean",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "sample": "node src/cli.ts",
+    "test": "node --test test/checkpoint.test.ts"
+  }
+}

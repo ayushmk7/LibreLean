@@ -4,7 +4,7 @@
 
 A local web app that explains Lean 4 proofs as a written proof, slides or a line-by-line stepper. Lean supplies the facts and fixed templates supply the wording. No model ever writes text.
 
-- **Part A** is the one-shot build. Give Claude this whole file and ask it to build Part A.
+- **Part A** describes the planned reader. See the [project handoff](progress.md) for completed checkpoints and [architecture](architecture.md) for the implementation.
 - **Part B** is the later work: training data and small neural networks. Don't build it in the first pass.
 - **Appendices** hold tested code and a sample file.
 
@@ -240,7 +240,7 @@ Keep cases, `have` facts, any fact used twice or more, and everything in check 6
 
 ## 7. Build order
 
-Instructions for Claude: build Part A in this order, without stopping for approval between stages. Run the tests after each stage and fix failures before moving on. Commit saved extractor output for the sample file, so the interface and tests also work without Lean installed.
+The stages below describe the intended build order. The first two checkpoints already cover a small example across several stages. Run the [tests](testing.md) after each change and keep the saved sample usable without Lean installed.
 
 1. Save the two appendix files, run the extractor and check the output parses.
 2. Extend the extractor: expression trees, axioms per theorem, and errors and warnings as JSON.
@@ -258,7 +258,7 @@ Instructions for Claude: build Part A in this order, without stopping for approv
 - One tactic can appear several times under wrapper nodes. The sample file gives 154 raw records for far fewer real steps.
 - Tactic names in the output are internal, for example `tacticHave__`, and can change between Lean versions. Map them in one file.
 - An empty "after" list means those goals are closed, not that the whole theorem is done.
-- Structured tactics such as `induction` report the lemmas used anywhere inside them. Subtract what their children report.
+- Structured tactics such as `induction` can include references from nested steps. Keep aggregate uses separate from directly attributed uses. Subtracting every child reference can erase a lemma used by both parent and child.
 - `simp` and `rw` steps can report only plumbing, or nothing. Then use the "simplifying" sentence with no reason.
 - The extractor has been tested only on files without Mathlib. Try one Mathlib file early.
 

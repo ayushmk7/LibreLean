@@ -45,3 +45,14 @@ cmp proofs/samples/Sample.baseline.json steps.json
 ```
 
 Inspect Lean's diagnostics, then compare the changed goals, tactic kinds, byte positions and fact lists. Only replace the baseline after reviewing an intentional change to the source, toolchain or extractor. The CLI cannot infer a proof verdict from a saved array.
+
+## Common problems
+
+| Symptom | What to check |
+| --- | --- |
+| The browser opens an empty page or shows no steps | Open the generated `dist/reader.html`. The file in `reader/index.html` is a template. Rebuild with `npm run reader`. |
+| Node rejects a `.ts` file | Check `node --version` in the same shell. Use Node.js 24 or newer. |
+| A source range fails validation | Pass the exact source used to create the JSON. Moving a line or changing line endings can shift UTF-8 byte offsets. Extract again after edits. |
+| The CLI reports no tactic steps | Check the exact `decl` value in the JSON. A term proof with no tactics can have no records. |
+| The CLI reports an unsupported or discontinuous proof | Inspect the named raw record and adjacent goals. The current planner requires a single linear chain. Nested and branching proofs need the next planner version. |
+| The extractor produced JSON for a failed proof | Run Lean separately and inspect diagnostics. A successful extractor process or an empty goal list alone cannot establish validity. |

@@ -5,10 +5,14 @@
   &nbsp; · &nbsp;
   <a href="#try-the-sample">Quick start</a>
   &nbsp; · &nbsp;
-  <a href="docs/lean-proof-reader.md">How it works</a>
+  <a href="docs/architecture.md">How it works</a>
+  &nbsp; · &nbsp;
+  <a href="docs/progress.md">Project handoff</a>
 </p>
 
 **LibreLean** traces how Lean 4 tactics change a proof. The offline reader walks through [`inj_comp`](proofs/samples/Sample.lean) in four steps, pairing each English explanation with its Lean source, supporting facts and goals.
+
+The browser currently supports this one example. To inspect another proof, use the [command-line extractor](#use-your-own-proof). Lean checked the sample proof. The four English explanations are hand-written and can contain errors.
 
 ![LibreLean highlighting apply hf and the change from x = y to f x = f y](docs/reader.png)
 
@@ -20,7 +24,7 @@ From the repository root with Node.js 24 or newer, build the interactive sample.
 npm run reader
 ```
 
-Open `dist/reader.html` in your browser. On macOS, run `open dist/reader.html`. You can move this one file anywhere and open it without a server.
+Open `dist/reader.html` in your browser. On macOS, run `open dist/reader.html`. You can move this one file anywhere and open it without a server. Git ignores `dist/`, so run the build again after cloning. Edit the [reader sources](reader/) to change the page. The build and tests overwrite the generated HTML.
 
 Select a step or click a Lean tactic on lines 5–8. Use **←** and **→** to move through the proof. **Full context** shows all hypotheses before and after the tactic. **Checked sample** describes the Lean run and the limits of the English templates.
 
@@ -84,6 +88,14 @@ lake env lean -DwarningAsError=true MyProof.lean &&
 ```
 
 You can inspect the raw records for any declaration with recorded tactics. The current planner only handles linear traces. It rejects branching, overlapping and discontinuous steps.
+
+For a linear proof, return to the LibreLean root and supply the JSON, the exact source used for extraction and the declaration name from the `decl` field. Replace the example paths and name below.
+
+```sh
+node src/cli.ts /path/to/project/steps.json /path/to/project/MyProof.lean MyNamespace.myTheorem
+```
+
+The result is a JSON plan. This command leaves the browser sample unchanged. See [testing and troubleshooting](docs/testing.md) if a source range fails validation or the proof has no tactic records.
 
 ## Reader roadmap
 

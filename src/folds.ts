@@ -2,7 +2,7 @@
 import type { Expr, RichGoal, RichHyp, TraceStep } from './rich.ts'
 
 export type OutlineStep = TraceStep & { covered: boolean }
-export type Dependency = { name: string; type: string; from: number; folded: boolean }
+export type Dependency = { id: string; name: string; type: string; from: number; folded: boolean }
 export type Decision = { folded: boolean; dependencies: Dependency[] }
 
 // Read from the source, because Lean's internal tactic names change between versions.
@@ -69,7 +69,10 @@ export function outline(steps: OutlineStep[]): Decision[] {
     })
     const missing = s.usesFacts.find(name => !found.some(f => f.fact.name === name))
     if (missing !== undefined) throw new Error(`Record ${s.rawIndex}: no ID for used fact ${missing}`)
-    for (const h of s.newFacts) if (!findFact(s.before, h.id)) latest.set(h.id, i)
+    for (const h of s.newFacts) {
+      // Simplifying a hypothesis can keep its local ID while changing its type.
+      if (findFact(s.before, h.id)?.type !== h.type) latest.set(h.id, i)
+    }
     return found
   })
 
@@ -99,6 +102,6 @@ export function outline(steps: OutlineStep[]): Decision[] {
   return steps.map((_, i) => ({
     folded: !keep[i],
     dependencies: uses[i].flatMap(({ fact, from }) =>
-      from === undefined ? [] : [{ name: fact.name, type: fact.type, from, folded: !keep[from] }]),
+      from === undefined ? [] : [{ id: fact.id, name: fact.name, type: fact.type, from, folded: !keep[from] }]),
   }))
 }

@@ -20,7 +20,7 @@ function add(parent, tag, text, className) {
 }
 
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
-const hasFact = (hyps, { name, type }) => hyps.some(h => h.name === name && h.type === type)
+const hasFact = (hyps, fact) => hyps.some(h => h.id === fact.id && h.type === fact.type)
 
 function judge({ status, axioms = [], steps }) {
   const admitted = status === 'admitted' || axioms.includes('sorryAx')
@@ -33,6 +33,9 @@ function judge({ status, axioms = [], steps }) {
   if (admitted) return { text: 'Not fully proved', tone: 'bad', open: true,
     note: 'It relies on sorry, here or in something it uses.' + (partial ? ' ' + missing : '') }
   if (partial) return { text: 'Partial trace', tone: 'warn', open: true, note: missing }
+  if (axioms.some(a => !standardAxioms.includes(a))) {
+    return { text: 'Uses extra axioms', tone: 'warn', open: true, note: 'Lean accepted this proof with additional assumptions.' }
+  }
   return { text: 'Checked by Lean', tone: 'ok', open: true, note: 'Lean accepted this proof.' }
 }
 
@@ -48,9 +51,9 @@ function trust(label, text, note, tone) {
   add(value, 'strong', text, tone)
   value.append(note)
 }
-function showWarnings(title, warnings) {
+function showWarnings(title, warnings, messages = diagnostics) {
   const panel = byId('warnings')
-  const notes = diagnostics.filter(d => failed || !doc || (d.line >= doc.lines[0].number && d.line <= doc.lines.at(-1).number)).map(d => d.severity + ' at ' + d.line + ':' + d.column + ' · ' + d.message)
+  const notes = messages.map(d => d.severity + ' at ' + d.line + ':' + d.column + ' · ' + d.message)
   panel.hidden = !warnings.length && !notes.length
   panel.classList.toggle('bad', failed)
   byId('warnings-title').textContent = title
@@ -220,7 +223,7 @@ function mark(index) {
     if (lines[i].stepIndex !== null) row.setAttribute('aria-pressed', String(active))
     // Light up a name only where this step uses it or where that fact came from. Names can be reused.
     const names = [...step.evidence, ...dependencies].filter(h => {
-      const sources = dependencies.filter(d => d.name === h.name && d.type === h.type)
+      const sources = dependencies.filter(d => d.id === h.id && d.type === h.type)
       return active || (sources.length ? sources.some(d => spans[d.from][i]) : i < firstStepLine && hasFact(known, h))
     }).map(h => h.name)
     for (const fact of row.querySelectorAll('.fact')) fact.classList.toggle('highlight', names.includes(fact.textContent))
@@ -249,7 +252,7 @@ function openDocument(index) {
   outline = false
   current = 0
   const { decl, statement = '', axioms, warnings = [], definitions = [] } = doc
-  const known = lines.map(l => l.text).join(' ').replace(/\s+/g, ' ').trim().startsWith(illustrated)
+  const known = doc.decl === 'inj_comp' && doc.status === 'checked' && lines.map(l => l.text).join(' ').replace(/\s+/g, ' ').trim().startsWith(illustrated)
   byId('title').textContent = known ? 'Composition of injective functions' : decl
   byId('title').className = known ? '' : 'raw'
   byId('summary').hidden = !known
@@ -266,9 +269,12 @@ function openDocument(index) {
   const extra = (axioms ?? []).filter(a => !standardAxioms.includes(a))
   trust('Axioms', !axioms ? 'Not reported' : extra.length ? plural(extra.length, 'extra assumption') : axioms.length ? 'Standard only' : 'None',
     (axioms ?? []).join(', '), extra.length ? 'bad' : '')
-  const count = warnings.length + diagnostics.filter(d => d.line >= lines[0].number && d.line <= lines.at(-1).number).length
+  // Keep file-wide diagnostics visible without assigning another theorem's warnings to this one.
+  const inside = (d, t) => d.line >= t.lines[0].number && d.line <= t.lines.at(-1).number
+  const messages = diagnostics.filter(d => inside(d, doc) || !documents.some(t => inside(d, t)))
+  const count = warnings.length + messages.filter(d => d.severity === 'warning').length
   trust('Safety warnings', count ? String(count) : 'None found', '', count ? 'warn' : '')
-  showWarnings('Check before relying on this theorem', warnings)
+  showWarnings('Check before relying on this theorem', warnings, messages)
 
   const panel = byId('definitions')
   panel.hidden = !definitions.length
@@ -328,7 +334,9 @@ byId('status').onclick = () => {
   add(panel, 'p', 'This offline page uses a saved analysis of ' + fileName + '. Opening it does not run Lean.')
   if (failed || !documents.length) return
   add(panel, 'p', steps.filter(s => s.covered).length + ' of ' + plural(steps.length, 'step') + ' match English templates. The wording may contain errors.')
-  add(panel, 'p', 'An absence of warnings does not show that the theorem means what its name suggests.')
+  add(panel, 'p', doc.contradiction === 'found' ? 'Lean derived False from the hypotheses.' :
+    'The bounded contradiction check was inconclusive. The hypotheses may still be inconsistent.')
+  add(panel, 'p', 'These checks cannot establish the meaning you intended. The English templates are awaiting human review.')
 }
 byId('shortcuts').onclick = () => {
   const panel = show('Keyboard shortcuts')
@@ -345,9 +353,9 @@ byId('context').onclick = () => {
     if (!goals.length) add(panel, 'code', ...noGoals(current))
     for (const [i, goal] of goals.entries()) {
       if (goals.length > 1) add(panel, 'p', goalLabel(goal, i, goals))
-      for (const {name, type} of goal.hyps) {
-        const relevant = hasFact([...step.evidence, ...step.dependencies ?? []], { name, type })
-        add(panel, 'code', name + ' : ' + type, relevant ? 'highlight' : '')
+      for (const h of goal.hyps) {
+        const relevant = hasFact([...step.evidence, ...step.dependencies], h)
+        add(panel, 'code', h.name + ' : ' + h.type, relevant ? 'highlight' : '')
       }
       add(panel, 'code', '⊢ ' + goal.target, 'target')
     }

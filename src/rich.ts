@@ -56,9 +56,10 @@ export function parseAudit(value: unknown, source: string): Audit {
       data.theorems.some(t => !['found', 'inconclusive'].includes(t.contradiction))) {
     throw new Error('Unknown Lean diagnostic or probe outcome')
   }
-  const length = Buffer.byteLength(source)
+  const bytes = Buffer.from(source)
+  const boundary = (n: number) => n <= bytes.length && (bytes[n] & 0xc0) !== 0x80
   for (const { decl, range } of data.theorems) {
-    if (range.length !== 2 || range[0] >= range[1] || range[1] > length) {
+    if (range.length !== 2 || range[0] >= range[1] || !boundary(range[0]) || !boundary(range[1])) {
       throw new Error('Invalid declaration span for ' + decl)
     }
   }
@@ -66,6 +67,11 @@ export function parseAudit(value: unknown, source: string): Audit {
   for (const [i, step] of data.steps.entries()) {
     if (step.parentIndex !== null && step.parentIndex >= i) throw new Error('Invalid parent at step ' + i)
     if (step.usesFacts.length !== step.usesFactIds.length) throw new Error('Missing fact identity at step ' + i)
+    for (const [j, id] of step.usesFactIds.entries()) {
+      if (!step.before.some(g => g.hyps.some(h => h.id === id && h.isProp && h.name === step.usesFacts[j]))) {
+        throw new Error('Unresolved fact identity at step ' + i)
+      }
+    }
     for (const goal of [...step.before, ...step.after]) {
       if (goal.target !== goal.targetExpr.text || goal.hyps.some(h => h.type !== h.typeExpr.text)) {
         throw new Error('Inconsistent expression at step ' + i)

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { outline, type OutlineStep } from '../src/folds.ts'
 import type { RichGoal, RichHyp } from '../src/rich.ts'
-import type { Goal, Step } from '../src/schema.ts'
+import { trace } from '../src/trace.ts'
 
 const hyp = (id: string, name = id, type = `${name} holds`): RichHyp =>
   ({ id, name, type, isProp: true, typeExpr: { text: type } })
@@ -24,34 +24,9 @@ const using = (...facts: RichHyp[]) => ({
 })
 const folded = (steps: OutlineStep[]) => outline(steps).map(d => d.folded)
 
-// The saved baseline predates the rich format. No fact in these theorems is shadowed by one of the
-// same name and type, so the pair can stand in for an ID here.
-const wrapper = /byTactic|tacticSeq|cdotTk|^(by|null|ident|«;»|«\]»)$/
-const id = (h: { name: string; type: string }) => `${h.name} : ${h.type}`
 function sample(decl: string): OutlineStep[] {
-  const all: Step[] = JSON.parse(readFileSync(new URL('../proofs/samples/Sample.baseline.json', import.meta.url), 'utf8'))
-  const rich = (g: Goal): RichGoal => ({
-    ...g,
-    targetExpr: { text: g.target, head: g.target === 'False' ? 'False' : g.target.startsWith('∃') ? 'Exists' : undefined },
-    hyps: g.hyps.map(h => ({ ...h, id: id(h), typeExpr: { text: h.type } })),
-  })
-  const steps: OutlineStep[] = []
-  for (const [rawIndex, s] of all.entries()) {
-    if (s.decl !== decl || wrapper.test(s.kind)) continue
-    const parent = steps.findLast(p => p.startPos <= s.startPos && s.endPos <= p.endPos)
-    const before = s.before.map(rich)
-    const after = s.after.map(rich)
-    const known = new Set(before.flatMap(g => g.hyps).map(h => h.id))
-    const tag = s.before[0].tag.split('.')[0]
-    steps.push({
-      ...s, before, after, rawIndex, covered: true, parentIndex: null,
-      usesFactIds: s.usesFacts.map(n => before.flatMap(g => g.hyps).findLast(h => h.name === n)!.id),
-      parent: parent?.rawIndex ?? null, depth: parent ? parent.depth + 1 : 0,
-      branch: tag === '[anonymous]' ? '' : tag,
-      newFacts: after.flatMap(g => g.hyps).filter(h => h.isProp && !known.has(h.id)),
-    })
-  }
-  return steps
+  const data = JSON.parse(readFileSync('proofs/samples/Sample.audit.json', 'utf8'))
+  return trace(data.steps, decl).map(s => ({ ...s, covered: true }))
 }
 
 test('exists_prime_gt keeps the argument and links hp and h4 to their steps', () => {
@@ -65,7 +40,7 @@ test('exists_prime_gt keeps the argument and links hp and h4 to their steps', ()
 })
 
 test('sample inductions keep every case, and link ih to the induction', () => {
-  for (const [decl, cases] of [['fact_pos', ['zero', 'succ']], ['len_app', ['nil', 'cons']], ['dvd_fact', ['zero', 'succ', 'pos', 'neg']]] as const) {
+  for (const [decl, cases] of [['fact_pos', ['zero', 'succ']], ['len_app', ['nil', 'cons']], ['dvd_fact', ['zero', 'succ', 'succ.pos', 'succ.neg']]] as const) {
     const steps = sample(decl)
     const result = outline(steps)
     assert.equal(result.length, steps.length)
@@ -84,7 +59,7 @@ test('a direct proof folds completely but keeps an entry and links for each step
   const result = outline(steps)
   assert.deepEqual(result.map(d => d.folded), [true, true, true, true])
   assert.deepEqual(result[3].dependencies,
-    [{ name: 'h', type: 'g (f x) = g (f y)', from: 0, folded: true }])
+    [{ id: steps[3].usesFactIds[0], name: 'h', type: 'g (f x) = g (f y)', from: 0, folded: true }])
 })
 
 test('a visible step reports the folded fact it uses', () => {
@@ -92,7 +67,7 @@ test('a visible step reports the folded fact it uses', () => {
   const result = outline([step('intro h', { newFacts: [h] }), step('have k := foo h', using(h))])
   assert.deepEqual(result, [
     { folded: true, dependencies: [] },
-    { folded: false, dependencies: [{ name: 'h', type: 'p ∣ n !', from: 0, folded: true }] },
+    { folded: false, dependencies: [{ id: 'f1', name: 'h', type: 'p ∣ n !', from: 0, folded: true }] },
   ])
 })
 
@@ -104,7 +79,14 @@ test('shadowed names are linked by ID', () => {
     step('intro h', { before: [goal('g', 'Q', [old])], newFacts: [recent] }),
     step('exact foo', { ...using(old, recent), usesFacts: ['h'], usesFactIds: ['f1'] }),
   ])
-  assert.deepEqual(result[2].dependencies, [{ name: 'h', type: 'A', from: 0, folded: true }])
+  assert.deepEqual(result[2].dependencies, [{ id: 'f1', name: 'h', type: 'A', from: 0, folded: true }])
+
+  const simplified = hyp('f1', 'h', 'C')
+  const changed = outline([
+    step('simp at h', { before: [goal('g', 'Q', [old])], newFacts: [simplified] }),
+    step('exact h', using(simplified)),
+  ])
+  assert.deepEqual(changed[1].dependencies, [{ id: 'f1', name: 'h', type: 'C', from: 0, folded: true }])
 })
 
 test('unresolved facts are errors, not guesses', () => {

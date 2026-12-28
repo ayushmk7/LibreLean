@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
+import { extract } from '../src/audit.ts'
+import { checkFile } from '../src/checks.ts'
+
 const sample = 'proofs/samples/Sample.lean'
 
 test('Lean accepts the samples without warnings', () => {
@@ -18,9 +21,6 @@ test('two fresh extractions match the saved baseline byte for byte', () => {
     assert.ok(actual.equals(baseline), `Extraction ${run} differs from Sample.baseline.json`)
   }
 })
-
-import { extract } from '../src/audit.ts'
-import { checkFile } from '../src/checks.ts'
 
 test('fresh rich extraction matches every sample step and statement check', () => {
   const { data } = extract(sample)

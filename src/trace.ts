@@ -145,6 +145,5 @@ export function trace(steps: RichStep[], decl: string): TraceStep[] {
     depth.set(i, outer === null ? 0 : depth.get(outer)! + 1)
     result.push({ ...s, rawIndex: i, parent: outer, depth: depth.get(i)!, branch, newFacts: gained(acted, created) })
   }
-  if (!result.length) throw new Error(`No tactic steps for "${decl}"`)
   return result
 }

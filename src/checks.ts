@@ -44,6 +44,7 @@ export function checkEvidence(step: TraceStep, claim: Candidate) {
   const context = [...available, ...step.after.flatMap(g => g.hyps)]
   for (const fact of claim.evidence) {
     if (!context.includes(fact)) return fallback()
+    if (available.includes(fact) && fact.isProp && !uses.includes(fact)) return fallback()
   }
   return claim
 }

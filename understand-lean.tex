@@ -36,7 +36,7 @@
 \def\@oddfoot{\hyperlink{index}{LibreLean\quad / \quad Index}\hfil\thepage}
 \let\@evenfoot\@oddfoot
 \renewcommand{\l@section}[2]{\par\noindent\begingroup\@tempdima=2.5em
-  #1\hfill #2\par\endgroup\addvspace{9pt}}
+  #1\hfill #2\par\endgroup\addvspace{2pt}}
 \newcommand{\printindexpage}{\@starttoc{toc}}
 \makeatother
 
@@ -46,16 +46,16 @@
 \vspace{4pt}\hrule height .6pt\vspace{7pt}
 LibreLean \hfill Lean 4.37.1
 
-How does a four-line proof become eleven records in a file? We will follow
-one theorem from its mathematical statement through Lean’s proof states
-and into the data a reader needs to explain it.
+How does a four-line proof become eleven records, and then four sentences
+we can check? We will follow theorems from their mathematical statements
+through Lean’s proof states and on to the safety checks.
 
 \bigskip
 \topic{Index\hfill Page}
 \printindexpage
 
-\closing{The examples come from the LibreLean proof reader plan, appendices A
-and B, and the repository’s demo proof. Select a section above to open it.
+\closing{The examples come from the repository’s sample proofs, test fixtures
+and saved Lean output. Select a section above to open it.
 The footer on each page returns here.}
 
 \lesson{How Lean expresses mathematics}
@@ -250,20 +250,21 @@ have hb_sq : b * b = 2 * (k * k) := by
   \draw (a) -- (b) (a) -- (c) (a) -- (d) (c) -- (e);
 \end{diagram}
 
-The diagram shows the logical nesting. An outline can fold the supporting
-work. Standard detail can summarise the arithmetic. Full detail can show
-the rewrite inside the inner proof.
+The diagram shows the logical nesting. The reader’s Full view shows every
+nested step. Its Outline view can fold routine work and keeps each have
+visible.
 
 \closing{\href{https://leanprover-community.github.io/mathlib4_docs/Lean/Elab/InfoTree/Types.html\#Lean.Elab.TacticInfo}{Lean API reference \quad / \quad Lean.Elab.TacticInfo}}
 
 \lesson{How the extractor works}
-Appendix B of the LibreLean plan contains a Lean program that reads
-another Lean file. Four functions take us from the input file to a list of
-records. Follow what each one does with the line “apply hf”.
+ProofExtract.lean is a Lean program that reads another Lean file. Four
+functions take us from the input file to a list of records. Follow what
+each one does with the line “apply hf”.
 
 \topic{1\quad Reading the file}
 \begin{code}
-let st := { Command.mkState env msgs {} with infoState.enabled := true }
+let st := { Command.mkState env headerMsgs {} with
+  infoState.enabled := true }
 let s ← IO.processCommands ictx ps st
 \end{code}
 After loading the imports, main enables information collection and asks
@@ -281,28 +282,26 @@ states. In our example the source slice is “apply hf”.
 
 \topic{3\quad Describing a goal}
 \begin{code}
-def goalJ (g : MVarId) : MetaM GoalJ
+def goalJ (rich : Bool) (g : MVarId) : MetaM Json
 \end{code}
 This function enters the goal’s context. It collects the goal identifier,
-case tag, variables, local assumptions and target. It also marks which
-local declarations are propositions. Before “apply hf” the target is
-x = y. Afterwards it is f x = f y.
+case tag, local declarations and target. It also marks which declarations
+are propositions. Before “apply hf” the target is x = y. Afterwards it is
+f x = f y.
 
 \topic{4\quad Finding the dependencies}
-\begin{code}
-def usesOf (g : MVarId) : MetaM (Array String × Array String)
-\end{code}
-The extractor looks at the term assigned to the earlier goal in the
+The function usesOf looks at the term assigned to the earlier goal in the
 later state. It collects referenced theorems in usesLemmas and local
 propositions in usesFacts. Here hf is a local assumption, so it appears
 in usesFacts.
 
-\closing{The program writes a JSON array to standard output. It sends Lean’s
-messages to standard error. Keep both streams when inspecting a run.}
+\closing{The plain mode writes a JSON array. The option -{}-rich also records
+expressions, tree links, diagnostics and statement checks. Lesson 10
+explains that format.}
 
 \lesson{Reading a JSON record}
-Here is the record for “apply hf” in the sample run. The two arrays of
-local declarations, called hyps, have been omitted to keep the change
+Here is the plain record for “apply hf” in the sample run. The two arrays
+of local declarations, called hyps, have been omitted to keep the change
 in the target visible. The remaining values come directly from Lean.
 
 \begin{code}
@@ -310,41 +309,40 @@ in the target visible. The remaining values come directly from Lean.
   "decl": "inj_comp",
   "kind": "Lean.Parser.Tactic.apply",
   "src": "apply hf",
-  "startPos": 205,
-  "endPos": 213,
-  "before": [
-    { "id": "_uniq.75", "tag": "[anonymous]", "target": "x = y" }
-  ],
-  "after": [
-    { "id": "_uniq.82", "tag": "[anonymous]", "target": "f x = f y" }
-  ],
+  "startPos": 205, "endPos": 213,
+  "before": [{ "id": "_uniq.75", "tag": "[anonymous]",
+               "target": "x = y" }],
+  "after": [{ "id": "_uniq.82", "tag": "[anonymous]",
+              "target": "f x = f y" }],
   "usesFacts": ["hf"],
   "usesLemmas": []
 }
 \end{code}
 
-\topic{How a reader can use the fields}
 \begin{tabularx}{\linewidth}{@{}lY@{}}
 \toprule
 decl & Groups records under the theorem inj\_comp.\\
-kind & Selects the template for the apply tactic.\\
-src & Shows the exact Lean text for this step.\\
+kind, src & Give Lean’s name for the syntax and the exact source text.\\
 startPos, endPos & Locate the text from byte 205 up to, but excluding, byte 213 in the original UTF-8 file.\\
-before, after & Connect the old goal to its replacement. Each goal also carries its context and case tag.\\
+before, after & Connect the old goal to its replacement.\\
 usesFacts, usesLemmas & Identify the local facts and named theorems used to justify the step.\\
 \bottomrule
 \end{tabularx}
 
+\topic{Why bytes need care}
+The symbols ∀ and → each take three bytes in UTF-8 and one position in a
+JavaScript string. The step starts at byte 205 and at string position 189.
+Slicing the string from 205 to 213 returns the end of “apply hg” and the
+start of “exact h”. LibreLean slices the bytes first and then decodes them.
+
 \topic{From fields to a sentence}
 \begin{code}
-By {reason}, it suffices to show {new_goal}.
+Since f is injective, it suffices to show that f(x) = f(y).
 \end{code}
-Using the recorded fact name gives “By hf, it suffices to show f x = f y.”
-If a glossary identifies hf as the injectivity of f, the reader can say
-“By the injectivity of f, it suffices to show f(x) = f(y).”
+The template found that the statement of hf has the shape of injectivity.
 
-\closing{Goal IDs are local to the run. Convert UTF-8 byte offsets before indexing
-a JavaScript string, especially when the source contains ∀ or →.}
+\closing{Goal IDs are local to the run. Compare them only with other IDs from
+the same extraction.}
 
 \lesson{Finding a hidden dependency}
 The sample theorem exists\_prime\_gt proves that for every natural
@@ -376,8 +374,8 @@ that lower bound. The earlier fact h4 gives the incompatible upper bound.
   \node (b) at (3.3,0) {h4};
   \node[box] (c) at (-3.3,-1.15) {2 ≤ p};
   \node[box] (d) at (3.3,-1.15) {p ≤ 1};
-  \node (e) at (3.3,-2.65) {¬ (2 ≤ p)};
-  \node[box] (f) at (0,-4) {False};
+  \node (e) at (3.3,-2.45) {¬ (2 ≤ p)};
+  \node[box] (f) at (0,-3.4) {False};
   \draw[flow] (a) -- (c);
   \draw[flow] (b) -- (d);
   \draw[flow] (d) -- node[right=5pt]{omega} (e);
@@ -386,64 +384,62 @@ that lower bound. The earlier fact h4 gives the incompatible upper bound.
 \end{diagram}
 
 The arithmetic tactic omega uses h4 to prove that 2 ≤ p is impossible.
-The function absurd combines that result with hp.1. In ordinary arithmetic
-the two bounds would force 2 ≤ 1.
+The function absurd combines that result with hp.1.
 
-\topic{A faithful explanation}
-“Since p is prime, p is at least 2. We have also shown that p is at most 1.
-These two inequalities contradict each other.”
+\topic{What the reader shows}
+\begin{code}
+By hp and h4, we reach a contradiction.
+\end{code}
+This is record 129. The reader links h4 to record 123, where the bound
+was proved, and links hp to record 111, where p was obtained.
 
-\closing{Even if an outline folds the derivation of h4, it must still
-mention p ≤ 1 when the contradiction depends on that bound.}
+\closing{Selecting h4 in the reader opens the step that produced it. The
+connection comes from Lean’s identifier for the fact.}
 
 \lesson{What the extraction tests showed}
-The following results come from Lean 4.37.1. The sample file and
-extractor were taken from appendices A and B of the project plan.
-The demo was checked separately against the same extractor.
+The following results come from Lean 4.37.1. The raw count includes every
+tactic record. The displayed count is what remains after the cleaning
+described in the next lesson.
 
-\topic{Raw records by theorem}
-\begin{tabularx}{\linewidth}{@{}lYr@{}}
+\topic{Records and steps by theorem}
+\begin{tabularx}{\linewidth}{@{}lYrr@{}}
 \toprule
-Declaration & Subject & Records\\
+Declaration & Subject & Records & Steps\\
 \midrule
-inj\_comp & Composition of injective functions & 11\\
-fact\_pos & Positivity of factorials & 14\\
-dvd\_fact & Divisibility of factorials & 31\\
-exists\_prime\_factor & Existence of a prime divisor & 50\\
-exists\_prime\_gt & A prime greater than n & 29\\
-len\_app & Length of concatenated lists & 19\\
+inj\_comp & Composition of injective functions & 11 & 4\\
+fact\_pos & Positivity of factorials & 14 & 3\\
+dvd\_fact & Divisibility of factorials & 31 & 7\\
+exists\_prime\_factor & Existence of a prime divisor & 50 & 17\\
+exists\_prime\_gt & A prime greater than n & 29 & 12\\
+len\_app & Length of concatenated lists & 19 & 6\\
 \midrule
-Sample total & Six theorems & 154\\
-Demo total & Two theorems about even squares & 46\\
+Sample total & Six theorems & 154 & 49\\
 \bottomrule
 \end{tabularx}
 
 \topic{Checks performed}
 \begin{tabularx}{\linewidth}{@{}lY@{}}
 \toprule
-Compilation & Lean accepted both the sample file and the demo. The extractor ran on each.\\
+Compilation & Lean accepted Sample.lean and demo.lean with warnings treated as errors.\\
 \midrule
-JSON & Both arrays parsed. Two consecutive runs on the sample produced identical output, byte for byte.\\
+Repeatability & Two fresh plain extractions matched the saved baseline byte for byte. A fresh rich extraction matched the saved audit.\\
 \midrule
-Source positions & Every one of the 200 recorded byte ranges recovered exactly the source text saved for that record.\\
-\midrule
-Proof states & In inj\_comp, each of the first three tactics ended in exactly the state where the next began. The fourth closed the goal.\\
+Source positions & Every recorded byte range in the sample recovered exactly the source text saved for that record.\\
 \midrule
 Dependencies & The last exact step of exists\_prime\_gt reported both hp and h4, including the fact used by omega.\\
+\midrule
+Explanations & All 49 sample steps matched a sentence template.\\
 \bottomrule
 \end{tabularx}
 
-\topic{Reproducing the sample run}
-With the appendix files saved at the paths in the plan, run the following
-commands from the project root in a trusted checkout.
+\topic{Running the tests}
 \begin{code}
-lean proofs/samples/Sample.lean
-lean --run ProofExtract.lean proofs/samples/Sample.lean
+npm test            114 passed, uses saved data
+npm run test:lean     5 passed, runs Lean
 \end{code}
 
-\closing{These results describe two small files on a single Lean version.
-Mathlib projects, larger files and reproducibility across versions remain
-untested.}
+\closing{These results describe small files on a single Lean version. Files
+that import Mathlib, larger files and other Lean versions remain untested.}
 
 \lesson{Why the records need cleaning}
 The proof of inj\_comp has four tactics. The extractor reports eleven
@@ -470,10 +466,210 @@ No. & Syntax kind & Source or scope & Reader treatment\\
 \bottomrule
 \end{tabularx}
 
-The records for x, y and h describe parts of one command. Including
-them alongside intro would repeat the same reasoning.
+The table counts from one. The JSON counts from zero, so “apply hf” is
+record 8 in the file.
 
-\topic{A harder case from the same file}
+\topic{How trace.ts decides}
+\begin{tabularx}{\linewidth}{@{}rY@{}}
+1 & Drop wrappers and single tokens, such as tacticSeq and by.\\
+2 & Drop attempts that Lean undid inside try or first.\\
+3 & Drop a combinator, such as a bullet, when a tactic inside it was kept.\\
+4 & Join each remaining step to its nearest kept ancestor.\\
+5 & Label each step with its case, such as nil or cons.\\
+6 & Keep any tactic it does not recognise.\\
+\end{tabularx}
+
+\topic{What survives}
+Every kept step carries its record number, so a displayed sentence always
+leads back to the raw data. The original goals, facts and lemmas are
+copied without changes.
+
+\closing{Keep the raw records. The cleaned view selects from them and adds
+links. An unfamiliar tactic stays visible so that nothing disappears
+unnoticed.}
+
+\lesson{Designing the JSON for a reader}
+The rich format adds the evidence that the plain record lacks. Each
+stage of the program adds structure and keeps the earlier data.
+
+\begin{diagram}
+  \node[box] (a) at (-5.4,0) {Rich JSON};
+  \node[box] (b) at (-1.8,0) {Trace};
+  \node[box] (c) at (1.8,0) {Checks};
+  \node[box] (d) at (5.4,0) {Reader};
+  \draw[flow] (a) -- (b);
+  \draw[flow] (b) -- (c);
+  \draw[flow] (c) -- (d);
+\end{diagram}
+
+\topic{What the rich format adds}
+\begin{tabularx}{\linewidth}{@{}rY@{}}
+1 & Structured expressions. Each formula has Lean’s text. Supported applications also have a head and their explicit arguments.\\
+2 & Parent links. The field parentIndex names the enclosing record.\\
+3 & Local fact identifiers. Two branches can both introduce a fact named h. The field usesFactIds picks out the right one.\\
+4 & Theorem statements, axioms and definitions.\\
+5 & Structured diagnostics with a severity, line and column.\\
+\end{tabularx}
+
+\topic{One expression as a tree}
+\begin{code}
+{ "text": "f x = f y", "head": "Eq", "args": [
+  { "text": "f x", "head": "f", "args": [{ "text": "x" }] },
+  { "text": "f y", "head": "f", "args": [{ "text": "y" }] } ] }
+\end{code}
+The head Eq says that this is an equality. The arguments are its two sides.
+A very large tree is cut short, and the parts beyond the limit keep only
+their text.
+
+\topic{Versioned data}
+\begin{code}
+"schemaVersion": 2
+"sourceHash": "f5ff3c00e539817544ea1b223588fe67…"
+\end{code}
+The version says which format to expect. The hash is a fingerprint of the
+source file. Changing one character of the source changes the hash, and
+the program then refuses to use the old data.
+
+\closing{The program also refuses a record whose byte range fails to match its
+text, whose parent comes later, or whose facts lack identifiers.}
+
+\lesson{Errors, gaps and Lean’s verdict}
+The test fixtures contain an invalid proof and an admitted gap. They look
+different in the data and need different treatment.
+
+\topic{An invalid argument in Invalid.lean}
+\begin{code}
+theorem invalidProof (n : Nat) : n + 1 ≤ n := by
+  exact Nat.le_succ n
+\end{code}
+The named theorem proves n ≤ n + 1. The goal asks for the reverse
+inequality, which is false. Lean reports a type mismatch on line 7.
+
+\topic{An admitted gap in Safety.lean}
+\begin{code}
+theorem admittedGap (n : Nat) : n + 0 = n := by
+  sorry
+\end{code}
+Lean permits the declaration to proceed with a warning. The placeholder
+sorry fills the goal without a proof. The tactic record therefore shows
+no remaining goals.
+
+\topic{What the programs reported}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+Lean on Invalid.lean & Exit code 1 and the type mismatch.\\
+\midrule
+Plain extractor & Exit code 0. It wrote records for both theorems, and the invalid step still had n + 1 ≤ n as an open goal.\\
+\midrule
+Rich extraction & The audit command returned exit code 1. The data held the diagnostic and no steps.\\
+\midrule
+Reader page & Shows “Not checked” and the diagnostic.\\
+\bottomrule
+\end{tabularx}
+
+\topic{Why one error withholds the whole file}
+Invalid.lean also contains a valid theorem. LibreLean withholds both
+explanations. The verdict covers the file that Lean read, and that file
+was rejected. A gap is handled per theorem. The page says “Not fully
+proved” and marks the missing step.
+
+\closing{An exit code of 0 from the plain extractor tells us only that it
+finished. Read the diagnostics, gaps and axioms before trusting a proof.}
+
+\lesson{How the eight worktrees fit together}
+A Git worktree is a separate folder for one branch of the same project.
+The work was divided among eight of them, and a ninth holds this guide.
+The results of the
+eight are now combined on the main branch.
+
+\begin{tabularx}{\linewidth}{@{}rlY@{}}
+\toprule
+No. & Worktree & Responsibility\\
+\midrule
+01 & Statement checks & Look for unused or contradictory hypotheses, number traps, axioms, gaps and definitions.\\
+\midrule
+02 & Rich extraction & Record expression trees, parent links and fact identifiers in ProofExtract.lean.\\
+\midrule
+03 & Tree trace & Turn raw records into nested steps and labelled cases in trace.ts.\\
+\midrule
+04 & Templates & Describe each change of goal with a fixed sentence in templates.ts.\\
+\midrule
+05 & Folds & Decide which steps an outline may hide in folds.ts.\\
+\midrule
+06 & Lean fixtures & Supply small theorems that should trigger each warning.\\
+\midrule
+07 & Browser & Show steps, source and proof states on an offline page.\\
+\midrule
+08 & Symbol round trip & Write formulas as mathematics and read them back in symbols.ts.\\
+\midrule
+– & learnlean & Explain the system in this guide.\\
+\bottomrule
+\end{tabularx}
+
+\topic{Following one sentence through the system}
+Return to “apply hf”. Rich extraction records a change from x = y to
+f x = f y and identifies hf as the reason. The trace keeps that tactic
+once, as record 8. A template proposes a sentence. The symbol code writes
+f x as f(x) and reads it back. The checks confirm the reason, and the
+browser shows the sentence beside the original line.
+
+\closing{The remaining lessons follow this path in detail. A useful test for
+any explanation is whether you can find the exact Lean step behind it.}
+
+\lesson{Tracing a proof with nested steps}
+The proof of exists\_prime\_gt has 29 raw records. The trace keeps twelve
+steps. Nine belong to the main argument. Three are small proofs written
+inside another step with the keyword by.
+
+\begin{tabularx}{\linewidth}{@{}rlY@{}}
+\toprule
+Record & Step & What it contributes\\
+\midrule
+110 & have h2 & 2 ≤ fact(n) + 1\\
+111 & obtain ⟨p, hp, hdvd⟩ & A prime p that divides fact(n) + 1\\
+112 & refine ⟨p, ?\_, hp⟩ & Offers p, leaving n < p to prove\\
+113 & apply Nat.lt\_of\_not\_le & Changes the goal to ¬(p ≤ n)\\
+114 & intro hle & Supposes p ≤ n\\
+116 & have h1 & p ∣ fact(n)\\
+121 & \quad decide & Nested in 116, proves 0 < 2\\
+122 & have h3 & p ∣ 1\\
+123 & have h4 & p ≤ 1\\
+128 & \quad decide & Nested in 123, proves 0 < 1\\
+129 & exact absurd … & Reaches the contradiction\\
+134 & \quad omega & Nested in 129, proves ¬(2 ≤ p) from h4\\
+\bottomrule
+\end{tabularx}
+
+\topic{Following the facts}
+\begin{diagram}
+  \node[box] (a) at (-5.2,0) {111 \, hdvd};
+  \node[box] (b) at (-5.2,-1.5) {116 \, h1};
+  \node[box] (c) at (-1.6,-.75) {122 \, h3};
+  \node[box] (d) at (1.8,-.75) {123 \, h4};
+  \node[box] (e) at (5.2,-.75) {129};
+  \draw[flow] (a) -- (c);
+  \draw[flow] (b) -- (c);
+  \draw[flow] (c) -- (d);
+  \draw[flow] (d) -- (e);
+\end{diagram}
+
+Since p divides both fact(n) + 1 and fact(n), it divides their difference,
+which is 1. A divisor of 1 is at most 1. A prime is at least 2. Each arrow
+is a dependency that Lean recorded.
+
+\topic{Parents and children}
+A parent’s list of facts includes those used by its children. Record 129
+reports h4 because the nested omega used it. The parent link lets the
+reader indent omega beneath the step it supports. In the offline reader, record 129 is step 11.
+Its link for h4 jumps to step 9, which is record 123.
+
+\closing{Position in the source gives the order of the argument. Parent links
+give its nesting. Fact identifiers give its dependencies.}
+
+\lesson{Following both branches of an induction}
+The theorem len\_app says that joining two lists adds their lengths. The
+proof uses induction on the list xs.
+
 \begin{code}
 induction xs with
 | nil =>
@@ -485,10 +681,6 @@ induction xs with
   omega
 \end{code}
 
-For len\_app, the outer induction record ends with an empty after array.
-That record spans the whole induction, including both completed cases.
-The child records still carry the separate goals for nil and cons.
-
 \begin{diagram}
   \node (root) at (0,0) {induction xs};
   \node (nil) at (-3.3,-1) {nil \quad Empty list};
@@ -497,143 +689,296 @@ The child records still carry the separate goals for nil and cons.
   \draw[flow] (root) -- (cons);
 \end{diagram}
 
-\closing{Keep the raw records. In the readable view, collapse wrappers and
-preserve the branches. An empty after array can hide a complete induction.}
+\topic{The six displayed steps}
+\begin{tabularx}{\linewidth}{@{}rllY@{}}
+\toprule
+Record & Case & Step & Goal afterwards\\
+\midrule
+139 & & induction xs & Covers both cases\\
+\midrule
+144 & nil & simp only & len(ys) = 0 + len(ys)\\
+145 & nil & omega & Closed\\
+\midrule
+149 & cons & simp only & len(app(xs, ys)) + 1 = len(xs) + 1 + len(ys)\\
+150 & cons & rw [ih] & len(xs) + len(ys) + 1 = len(xs) + 1 + len(ys)\\
+153 & cons & omega & Closed\\
+\bottomrule
+\end{tabularx}
 
-\lesson{Designing the JSON for a reader}
-The first extractor already captures useful evidence. The next design
-decision is how to keep that evidence available as we turn it into a
-readable proof. The following three representations are proposed for
-LibreLean.
+The induction hypothesis ih says that the result holds for the shorter
+list. Rewriting with it replaces len(app(xs, ys)) by len(xs) + len(ys).
+Arithmetic finishes the case.
 
+\topic{A trap in the data}
+The record for induction has an empty after array. Its source range covers
+the whole induction, so it ends when both cases are finished. The program
+finds the cases through the child records and their goals.
+
+\closing{An empty after array says that the goals of that record are closed.
+Look at the children to see how.}
+
+\lesson{Turning evidence into a sentence}
+Each sentence comes from a fixed template. The program picks one from
+the tactic’s keyword and fills it with goals and facts that Lean recorded.
+
+\topic{Templates at work}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+have h4 & By h3 and the bound on divisors, we have p ≤ 1.\\
+\midrule
+intro hle & Suppose, for contradiction, that p ≤ n.\\
+\midrule
+apply Nat.lt\_of\_not\_le & By the ordering of the naturals, it suffices to show ¬(p ≤ n).\\
+\midrule
+induction xs & We prove len(app(xs, ys)) = len(xs) + len(ys) by induction on xs.\\
+\midrule
+omega & By arithmetic from h4, we conclude ¬(2 ≤ p).\\
+\bottomrule
+\end{tabularx}
+
+A small glossary supplies phrases such as “the bound on divisors” for
+Nat.le\_of\_dvd. The Lean name is kept in the data. Routine logical names
+such as And.left are left out of the sentence.
+
+\topic{The changing goals choose the wording}
+The step “intro hle” leads to the goal False, so the sentence speaks of a
+contradiction. In inj\_comp, “intro x y h” leads to x = y, so the sentence
+introduces x and y and states an assumption.
+
+\topic{When no template fits}
+Safety.lean defines a new tactic called mystery\_close. The program has no
+template for it and reports only the change of state.
+\begin{code}
+The Lean step `mystery_close` closes the goal p.
+\end{code}
+The step is marked as a fallback and lowers the coverage figure. A known
+tactic also falls back when its goals are unclear or its facts cannot be
+matched to their identifiers.
+
+\closing{A fallback says less and stays within the evidence. Someone reading
+it can still inspect the full proof state.}
+
+\lesson{Checks 1 to 4 on each sentence}
+Lean checks the proof. These four checks concern the English and the
+formulas that LibreLean writes about it.
+
+\topic{1\quad Reasons}
+Every named reason must appear in usesFacts or usesLemmas for that step.
+A test changes the reason for “apply hf” from hf to hg. The program rejects
+the sentence and shows a fallback.
+
+\topic{2\quad Traceable formulas}
+Every formula must be one that Lean recorded in that step’s goals or
+facts. A formula from anywhere else stops the build with an error. An
+identical copy is refused as well, because it has no recorded origin.
+
+\topic{3\quad Reading formulas back}
+The program writes a formula, reads it with a separate parser and compares
+the two trees.
 \begin{diagram}
-  \node[box] (a) at (-4.8,0) {Raw JSON};
-  \node[box] (b) at (0,0) {Cleaned JSON};
-  \node[box] (c) at (4.8,0) {Proof plan};
-  \draw[flow] (a) -- (b);
-  \draw[flow] (b) -- (c);
-  \node (d) at (4.8,-1.35) {Proof};
-  \node (e) at (0,-1.35) {Slides};
-  \node (f) at (-4.8,-1.35) {Stepper};
-  \draw[flow] (c) -- (d);
-  \draw[flow] (c.south) -- ++(0,-.36) -| (e);
-  \draw[flow] (c.south) -- ++(0,-.36) -| (f);
+  \node[box] (a) at (-5,0) {Lean tree};
+  \node[box] (b) at (0,0) {p ∣ fact(n) + 1};
+  \node[box] (c) at (5,0) {Second tree};
+  \draw[flow] (a) -- node[above]{write} (b);
+  \draw[flow] (b) -- node[above]{read} (c);
+  \draw[flow] (c.south) -- ++(0,-.5) -| node[pos=.25,below]{compare} (a.south);
 \end{diagram}
 
+Consider the subtraction a - (b - c). If a faulty table dropped the
+brackets, the parser would read (a - b) - c. The trees would differ and
+the page would show Lean’s own text. Formulas that the table does not
+support, such as ∀ (x : A), f x = x, also keep Lean’s text.
+
+\topic{4\quad Human review}
+Every template has a place to record who reviewed it and when. All of
+those places are blank today. No person has yet signed off the wording.
+
+\closing{Checks 1 to 3 run automatically. The accuracy of the English has
+not been measured, so the page says that the wording may contain errors.}
+
+\lesson{Checks 5 to 7 on the outline}
+A long proof is easier to read when routine steps are tucked away. The
+risk is that a hidden step mattered. Three checks deal with that risk.
+
+\topic{5\quad Fold and keep}
+A folded step stays in the page. The outline shows a line such as
+“4 steps folded”, and selecting it opens them. The Full view shows every
+step.
+
+\topic{6\quad Steps that stay visible}
 \begin{tabularx}{\linewidth}{@{}lY@{}}
 \toprule
-Raw JSON & Preserve Lean’s records, source ranges, states and dependencies so that each later claim can be checked.\\
+Structure & Inductions, case splits and the first step of each case.\\
 \midrule
-Cleaned JSON & Group wrappers and repeated operations. Identify changes to facts, targets and open goals.\\
+Key moves & New facts from have or obtain, a chosen witness and the start of a contradiction.\\
 \midrule
-Proof plan & Organise the steps into cases and nested proofs. All three views follow this same order.\\
+Warnings & Any sorry and any fallback sentence.\\
+\midrule
+Shared facts & The step that introduced a fact used at least twice.\\
 \bottomrule
 \end{tabularx}
 
-\topic{Five additions for the extended extractor}
+If a nested step must stay visible, so must every step around it.
+
+\topic{7\quad Naming a folded fact}
+\begin{code}
+theorem foldedDependency (p q : Prop) : p ∧ q → q := by
+  intro h
+  have hq : q := h.2
+  exact hq
+\end{code}
+The outline folds “intro h” because h is used once. The visible step
+still depends on h, so its sentence says where the fact went.
+\begin{code}
+By h, we have q. Using h : p ∧ q (folded).
+\end{code}
+
+\topic{Two sample outlines}
+For inj\_comp all four steps fold, since the proof is one direct chain.
+For exists\_prime\_gt seven of the nine main steps stay visible. The step
+“apply Nat.lt\_of\_not\_le” and the closing “exact” fold, along with the
+three nested proofs.
+
+\closing{Folding changes what you see first. The steps, their evidence and
+their links remain in the page.}
+
+\lesson{Checks 8 to 10 on the statement}
+Lean can accept a proof of a statement that says less than its name
+suggests. These checks raise warnings for you to consider. The examples
+come from test/fixtures/Safety.lean.
+
+\topic{8\quad Unused hypotheses}
+\begin{code}
+theorem unusedHyp (n : Nat) (h : n % 2 = 0) : n ≤ n + 1
+\end{code}
+The proof never needs h, so the page reports “Unused hypothesis: h”. The
+check looks at the finished proof term and the rest of the statement. It
+skips a proof that contains sorry, which cannot show what was needed.
+
+\topic{9\quad Contradictory hypotheses}
+\begin{code}
+theorem impossibleHyp (n : Nat) (h : n < 0) : n = n + 1
+\end{code}
+No natural number is below zero, so this theorem applies to nothing. The
+program tries to prove False from the hypotheses with omega, contradiction
+and simp\_all. Lean’s kernel must accept the result before the page warns.
+
+This search is a bounded probe. Each attempt has a fixed budget of
+Lean’s work units, called heartbeats, so the limit does not depend on a
+clock. The answer is found or inconclusive. An inconclusive answer leaves
+open whether the hypotheses can all hold together.
+
+\topic{10\quad Number traps}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+2 - 3 = 0 & Natural number subtraction stops at 0.\\
+3 / 2 = 1 & Natural number division drops the remainder.\\
+-3 / 2 = -2 & Integer division drops the remainder.\\
+n / d & The denominator could be zero.\\
+\bottomrule
+\end{tabularx}
+
+The check also looks inside the project’s own definitions that the
+statement uses. It tries to prove that each denominator is nonzero and
+warns when it cannot.
+
+\closing{A warning is a reason to look closely. A page without warnings leaves
+the meaning of the theorem for you to judge.}
+
+\lesson{Checks 11 and 12 on foundations}
+A proof rests on axioms and on definitions. An axiom is accepted without
+proof. A definition decides what the words in the statement mean.
+
+\topic{11\quad Axioms and admitted gaps}
+Three axioms are standard in Lean. They are propext, Classical.choice and
+Quot.sound. The page warns about every other axiom.
+
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+extraAxiom & Additional axiom: customAxiom\\
+\midrule
+admittedGap & Gap: this proof contains sorry.\\
+\midrule
+inheritedGap & Gap: this theorem depends on an admitted proof.\\
+\bottomrule
+\end{tabularx}
+
+The third case is easy to miss. The proof of inheritedGap contains no
+sorry. It uses admittedGap, which does. Lean records the gap as the axiom
+sorryAx, and that name reaches every theorem built on it. Both theorems
+are shown as “Not fully proved”.
+
+\topic{12\quad Definitions}
+\begin{code}
+def double (n : Nat) : Nat := n + n
+def quadruple (n : Nat) : Nat := double (double n)
+theorem usesDefinition (n : Nat) : quadruple n = 4 * n
+\end{code}
+
+\begin{diagram}
+  \node[box] (a) at (-4.6,0) {usesDefinition};
+  \node[box] (b) at (0,0) {quadruple};
+  \node[box] (c) at (4.2,0) {double};
+  \draw[flow] (a) -- (b);
+  \draw[flow] (b) -- (c);
+\end{diagram}
+
+The statement names only quadruple. The program follows the chain and
+lists double too. For your own files it shows each definition’s source and
+Lean type. You read them and tick “This is what I expected” before the
+proof opens.
+
+In the sample, IsPrime p means that 2 ≤ p and that every divisor of p is 1
+or p. If the lower bound were missing, 1 would count as prime. Lean could
+still check proofs about that weaker idea.
+
+\closing{A reasonable-looking definition can be wrong and pass every automatic
+check. Reading the definitions is your part of the work.}
+
+\lesson{Using the reader and judging a result}
+\topic{Build a page}
+\begin{code}
+npm run reader
+npm run reader -- test/fixtures/Safety.lean
+npm run reader -- test/fixtures/Invalid.lean
+npm run audit -- test/fixtures/Safety.lean
+\end{code}
+The first command uses the saved sample and writes dist/reader.html. The
+next two run Lean on the named file. Both write dist/analysis.html, and
+each run replaces the page before it, so inspect the page between runs.
+The last prints the rich JSON. Run Lean only on files you trust, because a Lean
+file can execute code. The finished pages work offline.
+
+\topic{Two files to compare}
+Safety.lean compiles with warnings, and you can choose any of its
+theorems. Invalid.lean contains an error, so its page shows the diagnostic
+and no proof. That command also returns exit code 1.
+
+\topic{Reading the verdict}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+Checked by Lean & Lean accepted the proof and a trace is available.\\
+Uses extra axioms & Lean accepted the proof with additional assumptions.\\
+Not fully proved & The proof depends on sorry.\\
+Partial trace & Some steps could not be recovered.\\
+No proof trace & There are no tactic steps to explain, as in termOnly.\\
+Not checked & Lean reported an error in the file.\\
+\bottomrule
+\end{tabularx}
+
+\topic{Coverage and correctness}
+Coverage counts the steps that matched a template. The theorem
+unknownTactic has 0 of 1 steps covered and Lean accepts its proof. The
+theorem admittedGap has 1 of 1 covered and is unproved. Coverage measures
+the explanation. Lean’s verdict concerns the proof.
+
+\topic{Questions to ask}
 \begin{tabularx}{\linewidth}{@{}rY@{}}
-1 & Structured expressions. Keep Lean’s printed text alongside the expression tree. The tree tells us which operation and arguments a formula contains.\\
-\addlinespace
-2 & Parent and child links. Preserve enough of the original nesting to distinguish a side proof from the next main step.\\
-\addlinespace
-3 & Theorem statements and axioms. Record what was proved and which axioms the declaration uses.\\
-\addlinespace
-4 & Structured diagnostics. Keep errors, warnings and gaps alongside the affected declarations and source positions.\\
-\addlinespace
-5 & Local fact identifiers. Two branches can both introduce a fact named h. A reference should identify the right declaration within the run.\\
+1 & Did Lean accept the file, and are there gaps or extra axioms?\\
+2 & Do the statement and its definitions say what I expect?\\
+3 & Does each sentence match the change of goal beside it?\\
 \end{tabularx}
 
-\topic{Why expressions matter}
-The string “p ∣ fact n” is easy to display. An expression tree can identify
-Dvd.dvd and its operands. With a verified glossary entry for fact, the
-reader can then write “p divides n!” and link it back to the expression.
-
-\closing{When a translation is ambiguous, keep Lean’s own text visible.
-The plan should retain the source of every displayed formula.}
-
-\lesson{Errors, gaps and Lean’s verdict}
-One test file contained two problems. The first theorem offers an invalid
-argument. The second explicitly leaves a gap.
-
-\topic{An invalid argument}
-\begin{code}
-theorem broken (x y : Nat) : x = y := by
-  exact rfl
-\end{code}
-Reflexivity proves an equality when both sides are definitionally equal.
-Here x and y are arbitrary natural numbers. Lean reports a type mismatch
-because it cannot treat those two variables as the same number.
-
-\topic{An admitted gap}
-\begin{code}
-theorem gap (x y : Nat) : x = y := by
-  sorry
-\end{code}
-Lean permits the declaration to proceed with a warning. The placeholder
-sorry fills the goal without establishing the equality. The tactic record
-therefore shows no remaining goals.
-
-\topic{What the two programs reported}
-\begin{tabularx}{\linewidth}{@{}lY@{}}
-\toprule
-Lean on the combined file & Exit code 1. The file contained a type error and a warning about sorry.\\
-\midrule
-Appendix B extractor & Exit code 0. It produced JSON and printed Lean’s diagnostics on standard error.\\
-\midrule
-Record for exact rfl & The target x = y remained open.\\
-\midrule
-Record for sorry & The after array was empty. The gap was still present.\\
-\bottomrule
-\end{tabularx}
-
-\topic{What LibreLean should show}
-If a file contains an error, show the diagnostic and its location before
-offering any explanation. Withhold the proof view for that file.
-
-For an admitted step, warn above the theorem and mark the gap in the
-proof. Keep it visible even in the shortest outline. List axioms separately.
-
-\closing{An exit code of 0 tells us the extractor finished. Check Lean’s diagnostics,
-admitted steps and axioms before presenting a proof.}
-
-\lesson{How the eight worktrees fit together}
-The first part of the LibreLean plan divides the work into eight tasks.
-The table follows their intended build order. The appendix experiment
-demonstrates the starting point. The later rows describe planned work.
-
-\begin{tabularx}{\linewidth}{@{}rlY@{}}
-\toprule
-No. & Worktree & Responsibility\\
-\midrule
-01 & Sample extractor & Run the two appendix files. Verify that the JSON parses and keep a reproducible sample for tests.\\
-\midrule
-02 & Extended extraction & Add expression trees, theorem statements, axioms, diagnostics and references to the original structure.\\
-\midrule
-03 & Cleaning and planning & Turn eleven records into four readable steps for inj\_comp. Preserve the two induction branches in len\_app.\\
-\midrule
-04 & Templates & Use fixed sentences, a glossary and a symbol table to describe changes Lean actually reported.\\
-\midrule
-05 & Safety checks & Trace each formula and reason to its step. Flag errors, gaps and assumptions. Fall back to Lean’s text when needed.\\
-\midrule
-06 & Test corpus & Check the expected wording on about 100 small theorems covering individual tactics.\\
-\midrule
-07 & Reader views & Build the stepper, written proof and slides from a shared plan. Link each explanation to its source and states.\\
-\midrule
-08 & Exports and guide & Export the appropriate views to LaTeX, PDF, Markdown or HTML. Document setup and known limits.\\
-\bottomrule
-\end{tabularx}
-
-\topic{Following one sentence through the system}
-Return to “apply hf”. Lean reports a change from x = y to f x = f y
-and identifies hf as the reason. The cleaning stage keeps that tactic
-once. The plan places it after intro. A template can now say “By hf, it
-suffices to show f(x) = f(y).”
-
-Selecting that sentence should reveal the original line, the previous
-goal, the new goal and the local assumption hf. The same evidence should
-be available whether the reader starts with the written proof or steps
-through the tactics.
-
-\closing{A useful test for any explanation is whether the reader can find
-the exact Lean step behind it and see what changed.}
+\closing{Every step comes from Lean’s record of the proof. The wording may
+contain errors, so keep the Lean source beside it as you read.}
 \end{document}

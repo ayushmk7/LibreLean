@@ -21,8 +21,10 @@ To check the interactions manually, run `npm run reader`, open `dist/reader.html
 2. Click `apply hg` in the source. The selected English sentence should change. Open **Full context** to see `hg` highlighted in both states.
 3. Press Escape, then →. The final step uses `h`, shows no remaining goals and disables **Next step**.
 4. Press Home and End to reach the first and last steps. Verify the controls and code also fit a narrow screen.
+5. Select `exists_prime_gt`. The proof stays hidden until you confirm the definition. Choose step 11 and click the fact `h4`. Step 9 should become active. Switch to Outline, expand a count and return to Full.
+6. Select `len_app`. Confirm the two definitions. Check that clicking `rw [ih]` selects the rewrite in the `cons` case. The `nil` case should remain accessible.
 
-If the reader reports a changed sample, run the live checks below. Review the changed proof, templates and trace before updating the source and baseline fingerprints in [reader.ts](../src/reader.ts).
+If the reader reports a changed sample, run the live checks below. Review the changed proof, templates and trace before updating the audit fingerprint in [reader.ts](../src/reader.ts).
 
 ## Fresh Lean output
 
@@ -32,7 +34,26 @@ Install the toolchain in [lean-toolchain](../lean-toolchain) and make `lean` ava
 npm run test:lean
 ```
 
-The [live tests](../test/extraction.test.ts) check both sample files with warnings treated as errors. They extract `Sample.lean` twice, comparing each run byte for byte with the saved baseline. The GitHub workflow runs both test commands.
+The [live tests](../test/extraction.test.ts) check both sample files with warnings treated as errors. They extract `Sample.lean` twice, comparing each run byte for byte with the saved baseline. They also compare a fresh audit to the pinned report, check real warning fixtures and verify the rejected file yields no proofs. The GitHub workflow runs both test commands.
+
+### Inspect the warnings
+
+```sh
+npm run reader -- test/fixtures/Safety.lean
+```
+
+Open `dist/analysis.html`. Use the [checklist](architecture.md#mathematical-safety-checks) to inspect the individual theorems. `termOnly` has no tactic explanation. `unknownTactic` shows an uncovered step. `foldedDependency` links back to the assumption hidden in Outline.
+
+Next run `npm run reader -- test/fixtures/Invalid.lean`. Expect exit code 1 and reopen `dist/analysis.html`. It should show the Lean type mismatch on line 7 and no proof. A failure to launch Lean or validate its output stops the build before writing a page. Always check the command's result before opening an earlier build.
+
+### Refresh a saved audit
+
+```sh
+node src/audit.ts proofs/samples/Sample.lean > sample-new.json
+cmp proofs/samples/Sample.audit.json sample-new.json
+```
+
+Inspect differences before replacing the fixture. Check source changes, declaration ranges, names, diagnostics and axiom lists. If the replacement is intentional, recompute the audit SHA-256 with `shasum -a 256`, update [reader.ts](../src/reader.ts) and rerun both test suites. Verify that the handwritten definition readings still match the definitions.
 
 ## Investigate a baseline difference
 
@@ -54,5 +75,5 @@ Inspect Lean's diagnostics, then compare the changed goals, tactic kinds, byte p
 | Node rejects a `.ts` file | Check `node --version` in the same shell. Use Node.js 24 or newer. |
 | A source range fails validation | Pass the exact source used to create the JSON. Moving a line or changing line endings can shift UTF-8 byte offsets. Extract again after edits. |
 | The CLI reports no tactic steps | Check the exact `decl` value in the JSON. A term proof with no tactics can have no records. |
-| The CLI reports an unsupported or discontinuous proof | Inspect the named raw record and adjacent goals. The current planner requires a single linear chain. Nested and branching proofs need the next planner version. |
+| The CLI reports an unsupported or discontinuous proof | Inspect the named raw record and adjacent goals. The original CLI requires a single chain. Use `npm run reader -- FILE.lean` for nested or branching tactics. |
 | The extractor produced JSON for a failed proof | Run Lean separately and inspect diagnostics. A successful extractor process or an empty goal list alone cannot establish validity. |

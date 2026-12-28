@@ -240,7 +240,7 @@ Keep cases, `have` facts, any fact used twice or more, and everything in check 6
 
 ## 7. Build order
 
-The stages below describe the intended build order. The first two checkpoints already cover a small example across several stages. Run the [tests](testing.md) after each change and keep the saved sample usable without Lean installed.
+The stages below describe the intended build order. The [third checkpoint](progress.md) implements the automatic checks through stage 5. Human review is pending. Run the [tests](testing.md) after each change and keep the saved sample usable without Lean installed.
 
 1. Save the two appendix files, run the extractor and check the output parses.
 2. Extend the extractor: expression trees, axioms per theorem, and errors and warnings as JSON.
@@ -265,18 +265,18 @@ The stages below describe the intended build order. The first two checkpoints al
 ### Done when
 
 - [ ] The three sample theorems (`inj_comp`, `exists_prime_gt`, `len_app`) produce all three outputs with every step covered.
-- [ ] Two runs on the same file give identical output.
+- [x] Two runs on the same file give identical output.
 - [ ] Every sentence highlights the right Lean text, including lines with symbols such as ∃ and ℕ.
-- [ ] Every reason shown is in that step's `usesLemmas` or `usesFacts`.
-- [ ] A formula altered on purpose fails the trace check.
-- [ ] A symbol entry broken on purpose fails the translate-back check and shows Lean's text.
-- [ ] A visible step that uses a folded fact names that fact.
-- [ ] A file with `sorry` shows a gap in the prose and a warning at the top.
-- [ ] A file with an error shows the error and no proof.
-- [ ] Each trap in checks 8 to 11 has a test theorem that triggers its warning.
-- [ ] An unknown tactic gives the fallback sentence and lowers the coverage figure.
+- [x] Every reason shown is in that step's `usesLemmas` or `usesFacts`.
+- [x] A formula altered on purpose fails the trace check.
+- [x] A symbol entry broken on purpose fails the translate-back check and shows Lean's text.
+- [x] A visible step that uses a folded fact names that fact.
+- [x] A file with `sorry` shows a gap in the prose and a warning at the top.
+- [x] A file with an error shows the error and no proof.
+- [x] Each trap in checks 8 to 11 has a test theorem that triggers its warning.
+- [x] An unknown tactic gives the fallback sentence and lowers the coverage figure.
 - [ ] No slide overflows, and every slide starts and ends on a step boundary.
-- [ ] The app works with the network turned off.
+- [x] The app works with the network turned off.
 
 ---
 

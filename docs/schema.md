@@ -1,6 +1,6 @@
 # JSON formats
 
-This checkpoint uses raw extractor output and a version 1 plan. The types live in [schema.ts](../src/schema.ts) and [plan.ts](../src/plan.ts).
+The original command line uses raw extractor output and a version 1 plan. The browser uses the version 2 audit below. The types live in [schema.ts](../src/schema.ts) and [plan.ts](../src/plan.ts).
 
 ## Raw steps
 
@@ -46,22 +46,24 @@ An empty array is valid and means only that no records were found.
 
 `rawIndex` is the record's zero-based position in the entire raw array. Raw fields are copied unchanged. For example, `steps[1].rawIndex` is 8 for `inj_comp` in the saved sample. That record contains `apply hf`.
 
+## Reader audit version 2
+
+`node src/audit.ts FILE.lean` prints the [Audit](../src/rich.ts) object. [Sample.audit.json](../proofs/samples/Sample.audit.json) is the offline fixture. The extractor's `--rich` mode emits the same payload before Node adds `schemaVersion: 2` and `sourceHash` (SHA-256 of the UTF-8 source).
+
+| Field | Meaning |
+| --- | --- |
+| `steps` | The original raw fields plus `parentIndex` (earlier raw index or null) and `usesFactIds` parallel to `usesFacts`. The rich lemma list includes axiom references. |
+| `before`, `after` | Goals add `targetExpr`. Each hypothesis adds a local `id` and `typeExpr`. Goal and local IDs are meaningful within one run only. |
+| Expression | `{text}` or `{text, head, args}`. The tree has explicit arguments only. Binders, unsupported nodes and subtrees beyond the 256-node budget retain Lean text. |
+| `diagnostics` | Severity, message, one-based line and zero-based column. Any error suppresses all documents. |
+| `theorems` | Each entry has `decl`, printed `statement`, UTF-8 `range` with an exclusive end, `axioms`, `directSorry`, `unused`, `contradiction` (found or inconclusive), `numberTraps` and `definitions` with name, body and description. |
+
+The validator rejects unknown fields, stale source fingerprints, malformed references, inconsistent expression text and invalid step spans. The offline builder also pins the entire audit. A hash by itself cannot establish that a report came from Lean.
+
 ## Browser data
 
-The generated reader embeds a JSON object with `lines` and `steps`. Each line has a one-based `number`, its `text` and a zero-based `stepIndex` or `null` for the declaration. Each step preserves the version 1 fields and adds `title`, `sentence`, `covered` and `evidence` (an array of hypotheses). Evidence comes from the new hypotheses for `intro` and the recorded local fact for `apply` and `exact`.
+The page contains `fileName`, `diagnostics`, `hasErrors` and `documents`. A document adds warnings, status, source lines and explained steps to a theorem. Status can be `checked`, `admitted`, `untraced` or `partial`. A checked proof can still depend on additional axioms. The reader displays those assumptions separately.
 
-The sample has one tactic per line in the first declaration. The current line mapper relies on this layout. `covered` means the template matched, without implying that Lean verified the English.
+Each line carries its original number, byte start, text and a display step index or null. Each step preserves its rich record, adds `rawIndex`, nearest retained `parent` (raw index), `depth`, `branch`, `newFacts`, explanation, evidence, reasons, coverage and fold decision. A dependency's `from` is the zero-based **display index** within this theorem. The interface counts steps from one.
 
-## Limitations
-
-- **No verdict.** Errors and warnings go to standard error. The extractor can exit with 0 even when the file has errors. Run Lean separately to check the proof.
-- **No `sorry` or axiom report.**
-- **No record of omissions.** A term-style proof without tactics produces no records. Tactics without a usable source range are skipped silently.
-- **No tree links.** Records are in traversal order, wrappers included, with no parent IDs.
-- **Uses are aggregate.** A record's uses cover the proof term as it stood when that record finished, so wrappers and structured tactics such as `induction` include the uses of everything inside them. Uses are merged across goals and can include generated names such as `exists_prime_gt._proof_1`.
-- **Facts are matched by name only.** Names can be shadowed, and there are no fact IDs.
-- **Goal IDs are Lean's internal names**, such as `_uniq.67`. Compare them only within one extractor run.
-- **No expression trees**, docstrings or definitions.
-- **Matching text is not proof of origin.** The byte check can miss a source edit that leaves every recorded span intact.
-
-Tree links, verdicts, axioms, gaps, stable IDs and expression trees are planned for a later checkpoint.
+A structured tactic can include all facts used by its children. Term proofs and tactics without a canonical range can lack trace records. The reader only claims coverage of recovered steps.

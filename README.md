@@ -10,9 +10,9 @@
   <a href="docs/progress.md">Project handoff</a>
 </p>
 
-**LibreLean** traces how Lean 4 tactics change a proof. The offline reader walks through [`inj_comp`](proofs/samples/Sample.lean) in four steps, pairing each English explanation with its Lean source, supporting facts and goals.
+**LibreLean** pairs each step of a Lean 4 proof with its source, supporting facts and goals. The offline reader includes six [sample theorems](proofs/samples/Sample.lean) and can build a separate page for a trusted Lean file.
 
-The browser currently supports this one example. To inspect another proof, use the [command-line extractor](#use-your-own-proof). Lean checked the sample proof. The four English explanations are hand-written and can contain errors.
+Lean checks the formal proof. The reader flags missing proofs, extra assumptions and suspicious statements. Its English explanations use fixed templates and can contain errors.
 
 ![LibreLean highlighting apply hf and the change from x = y to f x = f y](docs/reader.png)
 
@@ -26,7 +26,9 @@ npm run reader
 
 Open `dist/reader.html` in your browser. On macOS, run `open dist/reader.html`. You can move this one file anywhere and open it without a server. Git ignores `dist/`, so run the build again after cloning. Edit the [reader sources](reader/) to change the page. The build and tests overwrite the generated HTML.
 
-Select a step or click a Lean tactic on lines 5–8. Use **←** and **→** to move through the proof. **Full context** shows all hypotheses before and after the tactic. **Checked sample** describes the Lean run and the limits of the English templates.
+Choose a theorem and select a step or a Lean source line. Use **←** and **→** to move between steps. **Full context** shows the hypotheses and goals. The status button explains the checks. **Outline** groups supporting steps behind a count. Expand any group or switch back to **Full**.
+
+Start with `inj_comp`. Then choose `exists_prime_gt`, read the definition of `IsPrime` and tick **This is what I expected**. Step 11 uses both `hp` and `h4` even though only `hp` appears on that line. Click `h4` to return to step 9, where the proof established `p ≤ 1`. In `len_app`, follow the separate `nil` and `cons` cases.
 
 For a terminal summary and the offline tests, run the following commands.
 
@@ -35,7 +37,7 @@ npm run sample
 npm test
 ```
 
-Lean recorded 11 entries for this theorem. The reader keeps four tactics and their evidence, grouping the parts of `intro` and skipping parser wrappers.
+Lean recorded 11 entries for `inj_comp`. The reader keeps four tactics and their evidence, grouping the parts of `intro` and skipping parser wrappers.
 
 | Tactic | Fact used | Goal after the step |
 | --- | --- | --- |
@@ -80,14 +82,23 @@ Each plan step keeps its `rawIndex` into `steps.json`. Inspect `before`, `usesFa
 
 ### Use your own proof
 
-To inspect your own proof, put `ProofExtract.lean` in your Lake project and run these commands from that project’s root. Only process files you trust, since Lean can execute code while loading them.
+Only process files you trust. Lean can execute project code during elaboration. From the LibreLean root, run the following with a file whose imports resolve in your Lean environment.
+
+```sh
+npm run reader -- test/fixtures/Safety.lean
+npm run --silent audit -- test/fixtures/Safety.lean > dist/audit.json
+```
+
+Open `dist/analysis.html`. Each custom build replaces this file. The offline sample stays in `dist/reader.html`. The audit command emits the [version 2 report](docs/schema.md#reader-audit-version-2). The fixture demonstrates all five statement checks, including a theorem that depends on `sorry`. Try `test/fixtures/Invalid.lean` to see a diagnostic page and a nonzero exit. A Lean error withholds every proof in the file.
+
+For the original raw array in another Lake environment, put `ProofExtract.lean` in your Lake project and run these commands from that project’s root.
 
 ```sh
 lake env lean -DwarningAsError=true MyProof.lean &&
   lake env lean --run ProofExtract.lean MyProof.lean > steps.json
 ```
 
-You can inspect the raw records for any declaration with recorded tactics. The current planner only handles linear traces. It rejects branching, overlapping and discontinuous steps.
+You can inspect the raw records for any declaration with recorded tactics. The original `src/cli.ts` planner only handles linear traces. It rejects branching, overlapping and discontinuous steps.
 
 For a linear proof, return to the LibreLean root and supply the JSON, the exact source used for extraction and the declaration name from the `decl` field. Replace the example paths and name below.
 
@@ -97,18 +108,10 @@ node src/cli.ts /path/to/project/steps.json /path/to/project/MyProof.lean MyName
 
 The result is a JSON plan. This command leaves the browser sample unchanged. See [testing and troubleshooting](docs/testing.md) if a source range fails validation or the proof has no tactic records.
 
-## Reader roadmap
+## Scope
 
-The [reader design](docs/lean-proof-reader.md#2-outputs) uses the same sequence of steps for three views.
+The stepper supports nested proofs, cases, dependency links, and **Full** and **Outline** views. A fallback preserves the source and proof states for an unrecognised tactic. The [design](docs/lean-proof-reader.md) also describes future written proofs, slides, exports and a larger test corpus.
 
-| View | What you can follow |
-| :--- | :--- |
-| **Written proof** | Read the argument in paragraphs and trace each sentence back to its Lean source. |
-| **Stepper** | Available for `inj_comp` today. Support for additional proofs and branching is planned. |
-| **Slides** | Present the proof strategy, then walk through each case or induction branch. |
-
-**Outline** keeps the main argument visible. **Standard** includes each main step and folds supporting proofs. **Full** expands every step.
-
-Lean supplies the facts and fixed templates supply the wording. The design keeps errors, `sorry` gaps and axioms visible, and flags steps that lack a template. No language model or network connection is required to explain a proof.
+The automated [safety checks](docs/architecture.md#mathematical-safety-checks) cannot decide whether a statement captures the intended mathematics. Human template review and measurement of English accuracy are pending.
 
 [Architecture](docs/architecture.md) · [JSON schema](docs/schema.md) · [Testing](docs/testing.md) · [Progress and limits](docs/progress.md) · [Illustrated guide](understand-lean.pdf)

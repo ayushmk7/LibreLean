@@ -18,8 +18,8 @@
     </div>
     <div class="tools">
       <button id="status" aria-haspopup="dialog">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-        Checked sample
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path class="tick" d="m8 12 3 3 5-6"/><path class="alert" d="M12 7v6m0 3.5v.1"/></svg>
+        <span id="status-text"></span>
       </button>
       <button id="shortcuts" aria-haspopup="dialog" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">
         <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.2M10 9h.2M14 9h.2M18 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M9 15h6"/></svg>
@@ -30,11 +30,12 @@
   <main class="wrap">
     <div class="intro row">
       <div>
-        <div class="label">Theorem <code>inj_comp</code></div>
-        <h1>Composition of injective functions</h1>
-        <p>If <i>f</i> and <i>g</i> are injective, then their composition <i>g</i> ∘ <i>f</i> is injective.</p>
+        <div class="label" id="chooser"><label for="theorem">Theorem</label><select id="theorem" autocomplete="off"></select></div>
+        <h1 id="title"></h1>
+        <code id="statement" hidden></code>
+        <p id="summary" hidden>If <i>f</i> and <i>g</i> are injective, then their composition <i>g</i> ∘ <i>f</i> is injective.</p>
       </div>
-      <svg class="diagram" viewBox="0 0 322 130" role="img" aria-label="Three distinct inputs in A map to distinct points in B under f, then to distinct points in C under g.">
+      <svg class="diagram" id="diagram" hidden viewBox="0 0 322 130" role="img" aria-label="Three distinct inputs in A map to distinct points in B under f, then to distinct points in C under g.">
         <defs>
           <g id="set" fill="#235bd7">
             <ellipse rx="25" ry="49" fill="#eaf0ff" stroke="#9ab4f3" stroke-width="1.2"/>
@@ -54,10 +55,24 @@
         </g>
       </svg>
     </div>
-    <div class="workspace">
+    <dl class="panel" id="trust" aria-label="Trust report"></dl>
+    <section class="panel notes" id="warnings" aria-labelledby="warnings-title" hidden>
+      <h2 id="warnings-title"></h2>
+      <ul></ul>
+    </section>
+    <details class="panel notes" id="definitions" hidden>
+      <summary>Definitions this statement uses</summary>
+      <div id="definition-list"></div>
+      <label id="confirm"><input type="checkbox" id="expected" autocomplete="off"> This is what I expected</label>
+      <p id="confirm-note">Read the definitions and tick the box to open the proof. Lean cannot tell you whether they match your intent.</p>
+    </details>
+    <div class="workspace" id="workspace" hidden>
       <section class="panel walkthrough">
         <div class="row heading">
           <h2><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>Proof steps</h2>
+          <div class="detail" id="detail" role="group" aria-label="Detail level">
+            <button id="outline">Outline</button><button id="full">Full</button>
+          </div>
           <span id="progress"></span>
         </div>
         <div id="steps"></div>
@@ -70,7 +85,7 @@
         <section class="panel">
           <div class="row heading">
             <h2><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Lean source</h2>
-            <div class="file"><span aria-live="polite">Sample.lean</span>
+            <div class="file"><span id="file" aria-live="polite"></span>
               <button id="copy" aria-label="Copy theorem" title="Copy theorem">
                 <svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4q0-1-2-1H5Q3 3 3 5v8q0 2 2 2h.5"/></svg>
               </button>

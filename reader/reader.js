@@ -1,12 +1,8 @@
 const byId = id => document.getElementById(id)
 const data = JSON.parse(byId('data').textContent)
 const dialog = document.querySelector('dialog')
-const legacy = !data.documents
-const documents = data.documents ?? [{ decl: 'inj_comp', status: 'checked', lines: data.lines, steps: data.steps }]
-const fileName = data.fileName ?? 'Sample.lean'
-const diagnostics = data.diagnostics ?? []
-// Fail closed: only an explicit "no errors" opens a proof.
-const failed = !legacy && (data.hasErrors !== false || diagnostics.some(d => d.severity === 'error'))
+const { documents, fileName, diagnostics } = data
+const failed = data.hasErrors !== false || diagnostics.some(d => d.severity === 'error')
 const standardAxioms = ['propext', 'Classical.choice', 'Quot.sound']
 // The English heading and diagram describe this exact theorem, not anything that shares its name.
 const illustrated = 'theorem inj_comp {A B C : Type} {f : A → B} {g : B → C} (hf : ∀ x y, f x = f y → x = y) (hg : ∀ x y, g x = g y → x = y) : ∀ x y, g (f x) = g (f y) → x = y := by'
@@ -54,7 +50,7 @@ function trust(label, text, note, tone) {
 }
 function showWarnings(title, warnings) {
   const panel = byId('warnings')
-  const notes = diagnostics.map(d => d.severity + ' at ' + d.line + ':' + d.column + ' · ' + d.message)
+  const notes = diagnostics.filter(d => failed || !doc || (d.line >= doc.lines[0].number && d.line <= doc.lines.at(-1).number)).map(d => d.severity + ' at ' + d.line + ':' + d.column + ' · ' + d.message)
   panel.hidden = !warnings.length && !notes.length
   panel.classList.toggle('bad', failed)
   byId('warnings-title').textContent = title
@@ -63,29 +59,11 @@ function showWarnings(title, warnings) {
   for (const text of [...warnings, ...notes]) add(list, 'li', text)
 }
 
-/**
- * Which displayed lines each step covers. A line carries one stepIndex, but nested steps share lines,
- * so use UTF-8 byte ranges. The excerpt's file offset is accepted only if every step's text matches.
- */
+// Nested steps may share source lines with the enclosing tactic.
 function locate() {
   const encoder = new TextEncoder()
-  const decoder = new TextDecoder()
-  const size = text => encoder.encode(text).length
-  const text = lines.map(l => l.text).join('\n')
-  const bytes = encoder.encode(text)
-  const bases = []
-  for (let at = text.indexOf(steps[0].src); at >= 0; at = text.indexOf(steps[0].src, at + 1)) {
-    const base = steps[0].startPos - size(text.slice(0, at))
-    if (steps.every(s => s.startPos >= base && decoder.decode(bytes.subarray(s.startPos - base, s.endPos - base)) === s.src)) bases.push(base)
-  }
-  if (bases.length !== 1) return steps.map((_, i) => lines.map(l => l.stepIndex === i))
-  let start = bases[0]
-  const ranges = lines.map(l => {
-    const range = [start, start + size(l.text)]
-    start = range[1] + 1 // newline byte
-    return range
-  })
-  return steps.map(s => ranges.map(([from, to]) => s.startPos < to && s.endPos > from))
+  const ends = lines.map(l => l.start + encoder.encode(l.text).length)
+  return steps.map(s => lines.map((l, i) => s.startPos < ends[i] && s.endPos > l.start))
 }
 
 const keywords = new Set(('theorem lemma def by intro apply exact have obtain refine constructor induction cases by_cases ' +
@@ -183,6 +161,7 @@ function keepVisible(container, child) {
 // An empty "after" list closes this step's goals, not necessarily the theorem.
 function noGoals(index) {
   if (/\b(sorry|admit)\b/.test(steps[index].src)) return ['Admitted with sorry, not proved', 'admitted']
+  if (doc.status === 'admitted') return ['This proof depends on sorry', 'admitted']
   const last = index === steps.length - 1 && steps.every(s => !s.depth && !s.branch)
   return [last ? '✓ No goals left' : '✓ Goal closed here', 'complete']
 }
@@ -204,9 +183,10 @@ function showFacts(step) {
   const box = byId('facts')
   const dependencies = (step.dependencies ?? []).filter(d => steps[d.from])
   const known = step.before.flatMap(g => g.hyps)
-  const used = step.evidence.filter(h => hasFact(known, h)).length
+  const used = step.evidence.filter(h => step.usesFactIds.includes(h.id)).length
   byId('role').textContent = !step.covered ? 'Template unavailable'
     : !step.evidence.length ? (dependencies.length ? 'Facts used' : 'Evidence')
+    : !used && step.evidence.some(h => hasFact(known, h)) ? 'Subject'
     : used === step.evidence.length ? (used === 1 ? 'Fact used' : 'Facts used') : used ? 'Evidence' : 'Introduced'
   box.replaceChildren()
   const write = (parent, { name, type }) => {
@@ -282,12 +262,12 @@ function openDocument(index) {
   trust('Lean verdict', verdict.text, verdict.note, verdict.tone)
   const covered = steps.filter(s => s.covered).length
   trust('Template coverage', steps.length ? covered + ' of ' + plural(steps.length, 'step') : 'No steps',
-    'Measures the wording, not the proof.', covered < steps.length ? 'warn' : '')
+    'The wording may contain errors.', covered < steps.length ? 'warn' : '')
   const extra = (axioms ?? []).filter(a => !standardAxioms.includes(a))
   trust('Axioms', !axioms ? 'Not reported' : extra.length ? plural(extra.length, 'extra assumption') : axioms.length ? 'Standard only' : 'None',
     (axioms ?? []).join(', '), extra.length ? 'bad' : '')
-  const count = warnings.length + diagnostics.length
-  trust('Safety warnings', legacy ? 'Not reported' : count ? String(count) : 'None found', '', count ? 'warn' : '')
+  const count = warnings.length + diagnostics.filter(d => d.line >= lines[0].number && d.line <= lines.at(-1).number).length
+  trust('Safety warnings', count ? String(count) : 'None found', '', count ? 'warn' : '')
   showWarnings('Check before relying on this theorem', warnings)
 
   const panel = byId('definitions')
@@ -296,8 +276,9 @@ function openDocument(index) {
   byId('expected').checked = false
   byId('confirm').hidden = byId('confirm-note').hidden = !verdict.open
   byId('definition-list').replaceChildren()
-  for (const { name, body } of definitions) {
+  for (const { name, body, description } of definitions) {
     add(byId('definition-list'), 'h3', name)
+    add(byId('definition-list'), 'p', description)
     add(byId('definition-list'), 'code', body)
   }
 
@@ -347,8 +328,7 @@ byId('status').onclick = () => {
   add(panel, 'p', 'This offline page uses a saved analysis of ' + fileName + '. Opening it does not run Lean.')
   if (failed || !documents.length) return
   add(panel, 'p', steps.filter(s => s.covered).length + ' of ' + plural(steps.length, 'step') + ' match English templates. The wording may contain errors.')
-  add(panel, 'p', legacy ? 'This trace does not include an axiom report.'
-    : 'An absence of warnings does not show that the theorem means what its name suggests.')
+  add(panel, 'p', 'An absence of warnings does not show that the theorem means what its name suggests.')
 }
 byId('shortcuts').onclick = () => {
   const panel = show('Keyboard shortcuts')

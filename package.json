@@ -7,8 +7,9 @@
   },
   "scripts": {
     "sample": "node src/cli.ts",
-    "test": "node --test test/checkpoint.test.ts test/explain.test.ts test/reader.test.ts",
+    "test": "node --test test/checkpoint.test.ts test/explain.test.ts test/reader.test.ts test/folds.test.ts test/trace.test.ts test/templates.test.ts test/symbols.test.ts test/safety.test.ts",
     "test:lean": "node --test test/extraction.test.ts",
-    "reader": "node src/reader.ts"
+    "reader": "node src/reader.ts",
+    "audit": "node src/audit.ts"
   }
 }

@@ -14,7 +14,7 @@ export type Step = {
   usesFacts: string[]
 }
 
-type Check = (value: unknown, path: string) => void
+export type Check = (value: unknown, path: string) => void
 
 function fail(path: string, message: string): never {
   throw new Error(`${path}: ${message}`)
@@ -24,23 +24,23 @@ function describe(value: unknown): string {
   return value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
 }
 
-const string: Check = (v, path) => {
+export const string: Check = (v, path) => {
   if (typeof v !== 'string') fail(path, `expected string, got ${describe(v)}`)
 }
-const boolean: Check = (v, path) => {
+export const boolean: Check = (v, path) => {
   if (typeof v !== 'boolean') fail(path, `expected boolean, got ${describe(v)}`)
 }
-const offset: Check = (v, path) => {
+export const offset: Check = (v, path) => {
   if (!Number.isSafeInteger(v) || (v as number) < 0) {
     fail(path, `expected non-negative integer, got ${typeof v === 'number' ? v : describe(v)}`)
   }
 }
-const arrayOf = (item: Check): Check => (v, path) => {
+export const arrayOf = (item: Check): Check => (v, path) => {
   if (!Array.isArray(v)) fail(path, `expected array, got ${describe(v)}`)
   // Indexed loop: forEach would skip holes in sparse arrays.
   for (let i = 0; i < v.length; i++) item(v[i], `${path}[${i}]`)
 }
-const object = (fields: Record<string, Check>): Check => (v, path) => {
+export const object = (fields: Record<string, Check>): Check => (v, path) => {
   if (describe(v) !== 'object') fail(path, `expected object, got ${describe(v)}`)
   const record = v as Record<string, unknown>
   for (const key of Object.keys(fields)) {
@@ -52,13 +52,14 @@ const object = (fields: Record<string, Check>): Check => (v, path) => {
   }
 }
 
-const goal = object({
+export const goalFields = {
   id: string,
   tag: string,
   hyps: arrayOf(object({ name: string, type: string, isProp: boolean })),
   target: string,
-})
-const step = object({
+}
+const goal = object(goalFields)
+export const stepFields = {
   decl: string,
   kind: string,
   src: string,
@@ -68,7 +69,8 @@ const step = object({
   after: arrayOf(goal),
   usesLemmas: arrayOf(string),
   usesFacts: arrayOf(string),
-})
+}
+const step = object(stepFields)
 
 /**
  * Validates a raw extractor array against the exact source it came from.
@@ -77,6 +79,11 @@ const step = object({
 export function parseSteps(value: unknown, source: string): Step[] {
   arrayOf(step)(value, 'steps')
   const steps = value as Step[]
+  checkSpans(steps, source)
+  return steps
+}
+
+export function checkSpans(steps: Step[], source: string) {
   const bytes = new TextEncoder().encode(source)
   // fatal: a span that cuts a character is an error. ignoreBOM: keep a leading BOM in the text.
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -95,5 +102,4 @@ export function parseSteps(value: unknown, source: string): Step[] {
       fail(path, `src does not match source bytes ${startPos}..${endPos}: expected ${JSON.stringify(text)}, got ${JSON.stringify(src)}`)
     }
   })
-  return steps
 }

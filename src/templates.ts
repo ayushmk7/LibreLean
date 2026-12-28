@@ -149,7 +149,7 @@ function subject(step: TraceStep, focus: RichGoal): RichHyp | undefined {
  * tactic, its named subject, a variable given as witness, and `sorry`.
  */
 export function describe(step: TraceStep, formula: (expr: Expr) => string): Description {
-  const legacy = explain(step)
+  const legacy = explain(step, (goal, h) => formula(h ? (h as RichHyp).typeExpr : (goal as RichGoal).targetExpr))
   if (legacy.covered && step.usesFactIds.length === step.usesFacts.length &&
       step.usesFactIds.every(id => legacy.evidence.some(h => (h as RichHyp).id === id))) {
     return { ...legacy, evidence: legacy.evidence as RichHyp[], reasons: [...step.usesFacts] }

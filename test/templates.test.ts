@@ -2,25 +2,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { Expr, RichGoal, RichHyp, TraceStep } from '../src/rich.ts'
-import type { Step } from '../src/schema.ts'
+import { formula } from '../src/symbols.ts'
+import { trace } from '../src/trace.ts'
+import type { Audit } from '../src/rich.ts'
 import { describe, glossary, templates } from '../src/templates.ts'
 
-const raw: Step[] = JSON.parse(readFileSync(new URL('../proofs/samples/Sample.baseline.json', import.meta.url), 'utf8'))
-
-// The baseline has no expression trees or fact IDs, so derive stand-ins from its text.
-function rich(step: Step): TraceStep {
-  const goal = (g: Step['before'][number]): RichGoal => ({
-    ...g, targetExpr: { text: g.target },
-    hyps: g.hyps.map(h => ({ ...h, id: `${h.name}:${h.type}`, typeExpr: { text: h.type } })),
-  })
-  const before = step.before.map(goal)
-  return {
-    ...step, before, after: step.after.map(goal), parentIndex: null, rawIndex: 0, parent: null, depth: 0, branch: '', newFacts: [],
-    usesFactIds: step.usesFacts.map(n => before.flatMap(g => g.hyps).findLast(h => h.name === n)!.id),
-  }
-}
-const real = (decl: string, start: string) => rich(raw.find(s =>
-  s.decl === decl && s.src.startsWith(start) && !/Seq|byTactic|^by$|^null$/.test(s.kind.replace('rwSeq', 'rw')))!)
+const audit: Audit = JSON.parse(readFileSync('proofs/samples/Sample.audit.json', 'utf8'))
+const steps = audit.theorems.flatMap(t => trace(audit.steps, t.decl))
+const real = (decl: string, start: string) => steps.find(s => s.decl === decl && s.src.startsWith(start))!
 
 const P = (name: string, type: string): RichHyp => ({ id: `${name}:${type}`, name, type, isProp: true, typeExpr: { text: type } })
 const O = (name: string, type: string): RichHyp => ({ ...P(name, type), isProp: false })
@@ -49,11 +38,10 @@ test('real sample steps read in the direction Lean took', () => {
     ['len_app', 'omega', 'By arithmetic, we conclude $len ys = 0 + len ys$.'],
   ]
   for (const [decl, src, sentence] of cases) assert.equal(say(real(decl, src)), sentence)
-  assert.equal(describe(real('inj_comp', 'apply hf'), tex).sentence, 'Since f is injective, it suffices to show that f(x) = f(y).')
+  assert.equal(describe(real('inj_comp', 'apply hf'), formula).sentence, 'Since f is injective, it suffices to show that f(x) = f(y).')
 })
 
 test('every real tactic is covered, deterministic and backed by its own record', () => {
-  const steps = raw.filter(s => !/Seq1?|byTactic|^by$|^null$|^ident$|cdot|^«[;\]]/.test(s.kind.replace('rwSeq', 'rw'))).map(rich)
   assert.equal(steps.length, 49)
   for (const step of steps) {
     const goals = [...step.before, ...step.after]

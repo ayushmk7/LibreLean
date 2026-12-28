@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import type { RichGoal } from '../src/rich.ts'
 import { sourceLines } from '../src/source.ts'
 import { plan } from '../src/plan.ts'
 import { parseSteps } from '../src/schema.ts'
@@ -30,12 +31,18 @@ test('offline reader embeds the four original states and explanations determinis
   assert.doesNotMatch(html, /<(?:script|link|img)\s[^>]*(?:src|href)=/i)
   const payload = html.match(/<script type="application\/json" id="data">([^<]+)<\/script>/)
   assert.ok(payload)
-  const data = JSON.parse(payload[1])
+  const report = JSON.parse(payload[1])
+  assert.equal(report.hasErrors, false)
+  assert.equal(report.documents.length, 6)
+  const data = report.documents[0]
   assert.deepEqual(data.lines, sourceLines(source, steps))
   assert.equal(data.steps.length, steps.length)
   for (const [index, actual] of data.steps.entries()) {
-    const { title, sentence, evidence, covered, ...original } = actual
-    assert.deepEqual(original, steps[index])
+    const { title, sentence, evidence, covered } = actual
+    const plain = (g: RichGoal) => ({ id: g.id, tag: g.tag, target: g.target,
+      hyps: g.hyps.map(({ name, type, isProp }) => ({ name, type, isProp })) })
+    const record = Object.fromEntries(Object.keys(steps[index]).map(key => [key, actual[key]]))
+    assert.deepEqual({ ...record, before: actual.before.map(plain), after: actual.after.map(plain) }, steps[index])
     assert.ok(title && sentence && evidence.length && covered)
   }
 })

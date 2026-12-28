@@ -19,10 +19,11 @@ type Template = {
   after: [hyps: string[], target: string] | null // null = the step closes the goal
   fact: string | null // null = the step introduces its evidence
   title: string
-  sentence: string
+  sentence: (goal: string, assumption: string) => string
+  review: { by: string | null; at: string | null }
 }
 
-// shortcut: match this sample exactly, use expression trees when the extractor supplies them.
+// The injectivity wording requires this exact context and goal direction.
 const templates: Template[] = [
   {
     tactic: 'intro x y h',
@@ -30,7 +31,8 @@ const templates: Template[] = [
     after: [full, 'x = y'],
     fact: null,
     title: 'Introduce the variables',
-    sentence: 'Let x and y be elements of A, and assume g(f(x)) = g(f(y)). We must show x = y.',
+    sentence: (g, h) => `Let x and y be elements of A, and assume ${h}. We must show ${g}.`,
+    review: { by: null, at: null },
   },
   {
     tactic: 'apply hf',
@@ -38,7 +40,8 @@ const templates: Template[] = [
     after: [full, 'f x = f y'],
     fact: 'hf',
     title: 'Apply the injectivity of f',
-    sentence: 'Since f is injective, it suffices to show that f(x) = f(y).',
+    sentence: g => `Since f is injective, it suffices to show that ${g}.`,
+    review: { by: null, at: null },
   },
   {
     tactic: 'apply hg',
@@ -46,7 +49,8 @@ const templates: Template[] = [
     after: [full, 'g (f x) = g (f y)'],
     fact: 'hg',
     title: 'Apply the injectivity of g',
-    sentence: 'Since g is injective, it suffices to show that g(f(x)) = g(f(y)).',
+    sentence: g => `Since g is injective, it suffices to show that ${g}.`,
+    review: { by: null, at: null },
   },
   {
     tactic: 'exact h',
@@ -54,7 +58,8 @@ const templates: Template[] = [
     after: null,
     fact: 'h',
     title: 'Close the goal with h',
-    sentence: 'The goal g(f(x)) = g(f(y)) is exactly our assumption h.',
+    sentence: g => `The goal ${g} is exactly our assumption h.`,
+    review: { by: null, at: null },
   },
 ]
 
@@ -67,7 +72,7 @@ const matches = (goals: Goal[], expected: Template['after']) =>
     : goals.length === 1 && goals[0].target === expected[1] &&
       same(goals[0].hyps.map(h => `${h.isProp ? 'prop' : 'object'} ${h.name} : ${h.type}`), expected[0])
 
-export function explain(step: PlanStep): Explanation {
+export function explain(step: PlanStep, render?: (goal: Goal, assumption?: Hyp) => string): Explanation {
   const t = templates.find(t =>
     t.tactic === step.src && step.kind === 'Lean.Parser.Tactic.' + t.tactic.split(' ')[0] &&
     matches(step.before, t.before) && matches(step.after, t.after) &&
@@ -83,5 +88,10 @@ export function explain(step: PlanStep): Explanation {
   const evidence = t.fact === null
     ? step.after[0].hyps.slice(statement.length)
     : step.before[0].hyps.filter(h => h.name === t.fact)
-  return { title: t.title, sentence: t.sentence, covered: true, evidence }
+  const focus = step.after[0] ?? step.before[0]
+  const original = (text: string) => text === 'f x = f y' ? 'f(x) = f(y)' :
+    text === 'g (f x) = g (f y)' ? 'g(f(x)) = g(f(y))' : text
+  const show = render ?? ((g, h) => original(h?.type ?? g.target))
+  const sentence = t.sentence(show(focus), t.fact === null ? show(focus, evidence[2]) : '')
+  return { title: t.title, sentence, covered: true, evidence }
 }

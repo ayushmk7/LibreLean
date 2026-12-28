@@ -1,24 +1,22 @@
 import type { PlanStep } from './plan.ts'
 
-export type SourceLine = { number: number; text: string; stepIndex: number | null }
+export type SourceLine = { number: number; start: number; text: string; stepIndex: number | null }
 
-/**
- * Source lines from the top of the file to the last step, each linked to the step whose
- * UTF-8 byte range overlaps it.
- */
-// shortcut: only the file's first declaration, needs a declaration start offset to support others.
-// If steps share a line, the first one gets it.
-export function sourceLines(source: string, steps: PlanStep[]): SourceLine[] {
-  const proofEnd = Math.max(0, ...steps.map(s => s.endPos))
-  const encoder = new TextEncoder()
+/** Select whole source lines using Lean's UTF-8 byte offsets, keeping original line numbers. */
+export function sourceLines(source: string, steps: PlanStep[], range?: number[] | null): SourceLine[] {
+  const proofEnd = Math.max(range?.[1] ?? 0, ...steps.map(s => s.endPos))
   const lines: SourceLine[] = []
   let start = 0
   for (const [i, text] of source.split('\n').entries()) {
     if (start >= proofEnd) break
-    const end = start + encoder.encode(text).length
-    const index = steps.findIndex(s => s.startPos < end && s.endPos > start)
-    lines.push({ number: i + 1, text, stepIndex: index < 0 ? null : index })
-    start = end + 1 // newline byte
+    const end = start + Buffer.byteLength(text)
+    if (end >= (range?.[0] ?? 0)) {
+      // A tactic starting here wins over an enclosing induction or have.
+      const begins = steps.findIndex(s => s.startPos >= start && s.startPos < end)
+      const index = begins >= 0 ? begins : steps.findLastIndex(s => s.startPos < end && s.endPos > start)
+      lines.push({ number: i + 1, start, text, stepIndex: index < 0 ? null : index })
+    }
+    start = end + 1
   }
   return lines
 }

@@ -2,26 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { RichGoal, RichHyp, RichStep } from '../src/rich.ts'
-import type { Goal, Step } from '../src/schema.ts'
 import { trace } from '../src/trace.ts'
 
-const baseline: Step[] = JSON.parse(readFileSync(new URL('../proofs/samples/Sample.baseline.json', import.meta.url), 'utf8'))
-
-// The baseline has no tree links or fact ids. Sample.lean never shadows, so name and type identify a fact,
-// and the innermost enclosing span stands in for Lean's tree.
-const richGoal = (g: Goal): RichGoal => ({
-  ...g,
-  targetExpr: { text: g.target },
-  hyps: g.hyps.map(h => ({ ...h, id: `${h.name}:${h.type}`, typeExpr: { text: h.type } })),
-})
-const rich = (): RichStep[] => baseline.map((s, i) => {
-  let parentIndex: number | null = null
-  for (let p = i - 1; p >= 0 && parentIndex === null; p--) {
-    const q = baseline[p]
-    if (q.decl === s.decl && q.startPos <= s.startPos && q.endPos >= s.endPos) parentIndex = p
-  }
-  return { ...s, before: s.before.map(richGoal), after: s.after.map(richGoal), parentIndex, usesFactIds: [] }
-})
+const rich = (): RichStep[] => JSON.parse(readFileSync('proofs/samples/Sample.audit.json', 'utf8')).steps
 
 const hyp = (id: string, name: string, type: string): RichHyp => ({ id, name, type, isProp: true, typeExpr: { text: type } })
 const goal = (id: string, hyps: RichHyp[] = [], tag = '[anonymous]'): RichGoal =>

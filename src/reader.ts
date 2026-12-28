@@ -1,32 +1,40 @@
-import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { explain } from './explain.ts'
-import { plan } from './plan.ts'
-import { parseSteps } from './schema.ts'
-import { sourceLines } from './source.ts'
+import { basename, resolve } from 'node:path'
+import { extract } from './audit.ts'
+import { checkFile } from './checks.ts'
+import { digest, parseAudit } from './rich.ts'
 
 const read = (path: string) => readFileSync(path, 'utf8')
-const source = read('proofs/samples/Sample.lean')
-const baseline = read('proofs/samples/Sample.baseline.json')
 
-// The checked-sample label belongs only to this previously compiled source and trace.
-const digest = (s: string) => createHash('sha256').update(s).digest('hex')
-if (digest(source) !== 'f5ff3c00e539817544ea1b223588fe67096b18a9481c5abab53604be03391559' ||
-    digest(baseline) !== 'e9d73d3dbcf00da6e4b05e4aacddaab0d4c6a346bc8d7c4236c19ad18082b805') {
-  throw new Error('Sample or baseline changed. Recheck with Lean and review the reader before updating the fingerprints.')
+function sample() {
+  const source = read('proofs/samples/Sample.lean')
+  const audit = read('proofs/samples/Sample.audit.json')
+  if (digest(audit) !== '8bae19039f5496cbe037ca1496bfe5de74fdf126d6e107d3b9a9ea6d5584f417') {
+    throw new Error('Sample audit changed. Recheck with Lean before updating the fingerprint.')
+  }
+  const data = parseAudit(JSON.parse(audit), source)
+  // These readings belong only to the pinned definitions, never to a name in a user file.
+  const readings: Record<string, string> = {
+    IsPrime: 'The number is at least two and each of its natural divisors is one or the number itself.',
+    fact: 'The factorial starts at one for zero. Each next value multiplies the previous one by the next number.',
+    len: 'The empty list has length zero. Adding one element increases the length by one.',
+    app: 'Append the second list to the end of the first, preserving the order of the elements.',
+  }
+  for (const t of data.theorems) for (const d of t.definitions) d.description = readings[d.name] ?? d.description
+  return { source, data }
 }
 
-const { steps } = plan(parseSteps(JSON.parse(baseline), source), 'inj_comp')
-const data = {
-  lines: sourceLines(source, steps),
-  steps: steps.map(step => ({ ...step, ...explain(step) })),
-}
+if (process.argv.length > 3) throw new Error('Usage: npm run reader -- [FILE.lean]')
+const path = process.argv[2]
+const { data, source } = path ? extract(path) : sample()
+const report = checkFile(data, source, path ? basename(path) : 'Sample.lean')
 const html = read('reader/index.html')
   .replace('/* CSS */', () => read('reader/style.css'))
   .replace('/* JS */', () => read('reader/reader.js'))
-  .replace('<!-- DATA -->', () => JSON.stringify(data).replaceAll('<', '\\u003c'))
+  .replace('<!-- DATA -->', () => JSON.stringify(report).replaceAll('<', '\\u003c'))
 
 mkdirSync('dist', { recursive: true })
-writeFileSync('dist/reader.html', html)
-console.log('Open ' + resolve('dist/reader.html'))
+const output = path ? 'dist/analysis.html' : 'dist/reader.html'
+writeFileSync(output, html)
+console.log('Open ' + resolve(output))
+if (report.hasErrors) process.exitCode = 1
